@@ -11,16 +11,19 @@ DEFAULT_ALPHA = -0.67
 DEFAULT_BETA = -2.59
 DEFAULT_N = 2.0
 
+
 def break_energy(e_peak: float, alpha: float, beta_s: float, n: float) -> float:
     """Energy at which the two power-law asymptotes meet (f == 1 there)."""
     eps = (-(2 + alpha) / (2 + beta_s)) ** (1 / (n * (alpha - beta_s)))
     return e_peak / eps
+
 
 @pytest.mark.parametrize("e_peak", [1.0, 100.0, 10_000.0])
 def test_is_unity_at_the_break_energy(e_peak):
     e_break = break_energy(e_peak, DEFAULT_ALPHA, DEFAULT_BETA, DEFAULT_N)
 
     assert broken_power_law(e_break, e_peak) == pytest.approx(1.0, rel=1e-10)
+
 
 @pytest.mark.parametrize(
     ("alpha", "beta_s", "n"),
@@ -44,6 +47,7 @@ def test_asymptotic_slopes_match_the_indices(alpha, beta_s, n):
 
     assert low_slope[0] == pytest.approx(alpha, rel=1e-2)
     assert high_slope[0] == pytest.approx(beta_s, rel=1e-3)
+
 
 def test_spectrum_is_positive_and_finite_over_the_fit_range():
     e_peak = 300.0

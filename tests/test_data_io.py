@@ -46,6 +46,7 @@ def test_get_Rf_Re_normalises_to_the_first_row(tmp_path):
     assert r_energy(0.2) == pytest.approx(0.25)
     np.testing.assert_allclose(theta, [0.0, 0.1, 0.2])
 
+
 def test_alpha_tables_are_read_in_degrees_and_extrapolated(tmp_path):
     alpha_n_file = tmp_path / "alpha_n.txt"
     alpha_e_file = tmp_path / "alpha_e.txt"
@@ -61,6 +62,7 @@ def test_alpha_tables_are_read_in_degrees_and_extrapolated(tmp_path):
     assert alpha_n(np.deg2rad(20.0)) == pytest.approx(1.2)
     assert alpha_e(np.deg2rad(30.0)) == pytest.approx(0.3)
 
+
 def test_get_Rf_Re_normalises_interpolates_and_extrapolates(tmp_path):
     path = tmp_path / "structure.txt"
     np.savetxt(path, [[0.0, 2.0, 4.0], [0.1, 1.0, 3.0], [0.2, 0.5, 1.0]])
@@ -71,9 +73,10 @@ def test_get_Rf_Re_normalises_interpolates_and_extrapolates(tmp_path):
     assert r_flux(0.0) == pytest.approx(1.0)
     assert r_energy(0.0) == pytest.approx(1.0)
     assert r_flux(0.1) == pytest.approx(0.5)
-    assert r_energy(0.1) == pytest.approx(0.75)   
-    assert r_flux(0.05) == pytest.approx(0.75)    
-    assert r_energy(0.3) == pytest.approx(-0.25) 
+    assert r_energy(0.1) == pytest.approx(0.75)
+    assert r_flux(0.05) == pytest.approx(0.75)
+    assert r_energy(0.3) == pytest.approx(-0.25)
+
 
 def test_catalogue_prep_applies_the_default_limits(data_dir):
     result = catalogue_prep(data_dir)
@@ -95,9 +98,7 @@ def test_catalogue_prep_returns_consistent_counts_and_rate(data_dir):
 
     triggered = result["df_trig"]
     shaped = result["df_shape"]
-    trigger_years = (
-        triggered["TRIGGER_TIME"].max() - triggered["TRIGGER_TIME"].min()
-    ) / 365.25
+    trigger_years = (triggered["TRIGGER_TIME"].max() - triggered["TRIGGER_TIME"].min()) / 365.25
 
     assert result["triggered_events"] == len(triggered)
     assert result["trigger_years"] == pytest.approx(trigger_years)
@@ -122,11 +123,11 @@ def test_catalogue_prep_strict_boundaries_on_synthetic_data(tmp_path):
 
     df = pd.DataFrame(
         {
-            "FLUX_BATSE_64":   [4.0,   10.0,  10.0,  10.0,  10.0],
-            "T90":             [1.0,   2.0,   1.0,   1.0,   1.0],
-            "FLUENCE_BATSE":   [1e-6,  1e-6,  1e-6,  2e-6,  3e-6],
-            "PFLX_COMP_EPEAK": [100.0, 100.0, 50.0,  200.0, 10_000.0],
-            "TRIGGER_TIME":    [0.0,   10.0,  0.0,   365.25, 730.50],
+            "FLUX_BATSE_64": [4.0, 10.0, 10.0, 10.0, 10.0],
+            "T90": [1.0, 2.0, 1.0, 1.0, 1.0],
+            "FLUENCE_BATSE": [1e-6, 1e-6, 1e-6, 2e-6, 3e-6],
+            "PFLX_COMP_EPEAK": [100.0, 100.0, 50.0, 200.0, 10_000.0],
+            "TRIGGER_TIME": [0.0, 10.0, 0.0, 365.25, 730.50],
         }
     )
     df.to_csv(tmp_path / "burst_catalog.dat", index=False)

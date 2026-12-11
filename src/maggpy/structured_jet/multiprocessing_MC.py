@@ -16,23 +16,25 @@ def _get_executor_kwargs(workers: int | None = None):
     if workers is not None:
         n_cpu = min(n_cpu, workers)
 
-    kwargs = {'max_workers': n_cpu}
-    if platform.system().lower() == 'darwin':
+    kwargs = {"max_workers": n_cpu}
+    if platform.system().lower() == "darwin":
         import multiprocessing as mp
-        kwargs['mp_context'] = mp.get_context('spawn')
+
+        kwargs["mp_context"] = mp.get_context("spawn")
     return kwargs
 
 
 def run_mcmc_parallel(
-        log_probability: Callable,
-        initial_pos: np.ndarray,
-        max_n: int,
-        backend: emcee.backends.HDFBackend = None,
-        workers: int | None         = None,
-        parallel: bool              = True,
-        blobs_dtype: list | None    = None,
-        moves: list | None          = None,
-        progress: bool              = True):
+    log_probability: Callable,
+    initial_pos: np.ndarray,
+    max_n: int,
+    backend: emcee.backends.HDFBackend = None,
+    workers: int | None = None,
+    parallel: bool = True,
+    blobs_dtype: list | None = None,
+    moves: list | None = None,
+    progress: bool = True,
+):
     """
     Run MCMC sampling with optional multiprocessing and automatic fallback.
 
@@ -72,7 +74,7 @@ def run_mcmc_parallel(
         already_done = backend.iteration
         if already_done > 0:
             effective_steps = max_n - already_done
-            start_pos = None        # emcee reads last state from backend
+            start_pos = None  # emcee reads last state from backend
             print(f"Resuming from iteration {already_done}/{max_n}")
 
     if effective_steps <= 0:
@@ -82,15 +84,15 @@ def run_mcmc_parallel(
     # ── Defaults ─────────────────────────────────────────────────────────────
     if moves is None:
         moves = [
-            (emcee.moves.StretchMove(),    0.60),
-            (emcee.moves.DESnookerMove(),  0.40),
+            (emcee.moves.StretchMove(), 0.60),
+            (emcee.moves.DESnookerMove(), 0.40),
         ]
     if blobs_dtype is None:
         blobs_dtype = [
-            ("rate",      float),
-            ("l_epeak",   float),
-            ("l_t90",     float),
-            ("l_pflux",   float),
+            ("rate", float),
+            ("l_epeak", float),
+            ("l_t90", float),
+            ("l_pflux", float),
             ("l_fluence", float),
         ]
 
@@ -99,9 +101,13 @@ def run_mcmc_parallel(
     # ── Helper: build sampler & run ──────────────────────────────────────────
     def _run(pool=None):
         sampler = emcee.EnsembleSampler(
-            nwalkers, ndim, log_probability,
-            pool=pool, backend=backend,
-            moves=moves, blobs_dtype=blobs_dtype,
+            nwalkers,
+            ndim,
+            log_probability,
+            pool=pool,
+            backend=backend,
+            moves=moves,
+            blobs_dtype=blobs_dtype,
         )
         sampler.run_mcmc(start_pos, nsteps=effective_steps, progress=progress)
         acc = np.mean(sampler.acceptance_fraction)
@@ -117,7 +123,7 @@ def run_mcmc_parallel(
     # ── Parallel path with automatic fallback ────────────────────────────────
     try:
         executor_kwargs = _get_executor_kwargs(workers)
-        n_workers = executor_kwargs['max_workers']
+        n_workers = executor_kwargs["max_workers"]
         print(f"Running MCMC with {n_workers} workers ({effective_steps} steps)...")
         with ProcessPoolExecutor(**executor_kwargs) as pool:
             return _run(pool)

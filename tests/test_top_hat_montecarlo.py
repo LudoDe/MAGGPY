@@ -13,8 +13,9 @@ from maggpy.top_hat.montecarlo import (
     apply_detection_cuts,
     create_move_strategy,
     montecarlo,
-    check_and_resume_mcmc
+    check_and_resume_mcmc,
 )
+
 
 def test_apply_detection_cuts_uses_strict_thresholds():
     """
@@ -25,9 +26,10 @@ def test_apply_detection_cuts_uses_strict_thresholds():
 
     trigger, analysis = apply_detection_cuts(p_flux, e_peak)
 
-    np.testing.assert_array_equal(trigger,  [False, False, True,  True, True,  True])
+    np.testing.assert_array_equal(trigger, [False, False, True, True, True, True])
     np.testing.assert_array_equal(analysis, [False, False, False, True, False, False])
     assert np.all(~analysis | trigger)
+
 
 def test_move_strategy_is_a_weighted_pair():
     moves = create_move_strategy()
@@ -44,6 +46,7 @@ def fake_population():
         k_interpolator=SimpleNamespace(ev=lambda log_e_peak, redshift: np.ones_like(log_e_peak)),
     )
 
+
 def test_montecarlo_shapes_and_positivity():
     thetas = [2.0, 0.5, 2.5, 0.3, 0.0, 0.0, 0.1]
 
@@ -57,6 +60,7 @@ def test_montecarlo_shapes_and_positivity():
     assert result["z_arr"].min() >= 0.01
     assert result["z_arr"].max() <= 0.5
 
+
 def test_montecarlo_is_reproducible():
     thetas = [2.0, 0.5, 2.5, 0.3, 0.0, 0.0, 0.1]
 
@@ -65,6 +69,7 @@ def test_montecarlo_is_reproducible():
 
     for key in first:
         np.testing.assert_array_equal(first[key], second[key])
+
 
 def test_montecarlo_flux_and_redshift_scaling():
     pop = SimpleNamespace(
@@ -81,6 +86,7 @@ def test_montecarlo_flux_and_redshift_scaling():
     expected_flux = res["L_p_obs"] / (4 * np.pi * (1e27**2) * 2.0) * 6.242e8
     np.testing.assert_allclose(res["p_flux"], expected_flux)
 
+
 def test_check_and_resume_mcmc_lifecycle(tmp_path):
     backend_fn = tmp_path / "chain.h5"
     n_walkers, n_params = 6, 2
@@ -90,14 +96,16 @@ def test_check_and_resume_mcmc_lifecycle(tmp_path):
         nonlocal init_called
         init_called += 1
         return np.random.default_rng(0).normal(size=(n, n_params))
-    
+
     # Fresh run
     pos, remaining, backend = check_and_resume_mcmc(backend_fn, 5, init_walkers, n_walkers)
     assert remaining == 5
     assert init_called == 1
 
     # Simulate 3 completed steps
-    sampler = emcee.EnsembleSampler(n_walkers, n_params, lambda x: -0.5 * np.sum(x**2), backend=backend)
+    sampler = emcee.EnsembleSampler(
+        n_walkers, n_params, lambda x: -0.5 * np.sum(x**2), backend=backend
+    )
     sampler.run_mcmc(pos, 3, progress=False)
 
     # Resume run

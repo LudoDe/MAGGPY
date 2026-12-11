@@ -47,4 +47,6 @@ logfile.txt
 test_output/
 *fermi_catalogue*
 
+coverage.xml
+
 personal/

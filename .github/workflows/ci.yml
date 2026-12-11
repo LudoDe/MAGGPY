@@ -4,73 +4,112 @@ on:
   push:
     branches: [main, cleanupBranch]
   pull_request:
+    branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 # First lint, then test, then push 
 jobs:
-
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-          cache: pip
-      - name: Install Ruff
-        run: python -m pip install "ruff>=0.9"
-      - name: Check for syntax errors and undefined names
-        run: ruff check src tests
+      - name: Run hooks
+        run: |
+          python -m pip install "pre-commit==4.6.0"
+          pre-commit run --all-files --show-diff-on-failure
 
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-
     strategy:
-      fail-fast: false  # Turn this back on when not testing things REMEMBER
+      fail-fast: false
       matrix:
         python-version: ["3.10", "3.11"]
-
     steps:
       - uses: actions/checkout@v7
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+          cache-dependency-path: pyproject.toml
 
-      - name: Install MAGGPY
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
-
-      - name: Run tests
-        run: pytest --cov=maggpy --cov-report=term-missing
-
+      - name: Install MAGGPY and test tools
+        run: python -m pip install -e ".[dev]"
+      - name: Run tests with coverage
+        run: python -m pytest --cov=maggpy --cov-report=term-missing --cov-report=xml:coverage.xml
+      - name: Add coverage to the run summary
+        run: python -m coverage report --format=markdown --precision=2 >> "$GITHUB_STEP_SUMMARY"
+      - name: Save coverage XML
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-python-3.11
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 7
+          
   build:
-    name: Build distributions
+    name: Build and smoke-test wheel
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-          cache: pip
-      - name: Install build tools
-        run: python -m pip install "build>=1.2" "twine>=6" "check-wheel-contents>=0.6"
-      - name: Build
-        run: python -m build
-      - name: Check metadata
-        run: python -m twine check dist/*
-      - name: Check wheel contents
-        run: check-wheel-contents dist/*.whl
+      - name: Build and validate distributions
+        run: |
+          dist_dir="$RUNNER_TEMP/maggpy-dist"
+          python -m pip install "build>=1.2" "twine>=6" "check-wheel-contents>=0.6"
+          python -m build --outdir "$dist_dir"
+          python -m twine check --strict "$dist_dir"/*
+          check-wheel-contents "$dist_dir"/*.whl
+      - name: Smoke-test the installed wheel
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-smoke"
+          wheel_python="$RUNNER_TEMP/wheel-smoke/bin/python"
+          "$wheel_python" -m pip install "$RUNNER_TEMP/maggpy-dist"/*.whl
+          "$wheel_python" -m pip check
+          cd "$RUNNER_TEMP"
+          "$wheel_python" -I - <<'PY'
+          import os
+          from importlib.metadata import version
+          from importlib.resources import files
+
+          import maggpy
+          from maggpy import redshift
+
+          installed_version = version("maggpy")
+          assert maggpy.__version__ == installed_version
+          assert files("maggpy").joinpath("data", "burst_catalog.dat").is_file()
+
+          tag = os.environ.get("RELEASE_TAG")
+          if tag and tag not in {installed_version, f"v{installed_version}"}:
+              raise SystemExit(f"Tag {tag!r} does not match package version {installed_version!r}")
+          PY
+      - name: Save checked distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: ${{ runner.temp }}/maggpy-dist/
+          if-no-files-found: error
+          retention-days: 7

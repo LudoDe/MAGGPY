@@ -1,12 +1,14 @@
-<p align="center">
-  <img src="LOGO.png" alt="MAGGPY logo" width="400">
-</p>
+# MAGGPY
 
-<h1 align="center">MAGGPY</h1>
+<img src="https://raw.githubusercontent.com/LudoDe/MAGGPY/main/LOGO.png"
+     alt="MAGGPY logo" width="160">
 
 <p align="center">
   <b>Multimessenger Astronomy for GRBs and Gravitational Waves in Python</b>
 </p>
+
+[![PyPI version](https://img.shields.io/pypi/v/maggpy)](https://pypi.org/project/maggpy/)
+[![CI](https://github.com/LudoDe/MAGGPY/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LudoDe/MAGGPY/actions/workflows/ci.yml)
 
 ## 🍉 About 
 
@@ -90,13 +92,11 @@ import maggpy
 print(maggpy.__version__)
 ```
 
-The example notebooks in [`Tutorials`](Tutorials) cover:
+## 🍉 Tutorials
 
-1. Preparing Fermi/GBM catalogue data
-2. Running the top-hat jet model
-3. Running the structured jet model
-4. Predicting joint gravitational-wave and gamma-ray detections
-5. Estimating gravitational-wave sky localisation
+- [Prepare the Fermi/GBM catalogue](https://github.com/LudoDe/MAGGPY/blob/main/Tutorials/tutorial0_data_preparation.ipynb)
+- [Run the top-hat jet model](https://github.com/LudoDe/MAGGPY/blob/main/Tutorials/tutorial1_tophat.ipynb)
+- [Run the structured jet model](https://github.com/LudoDe/MAGGPY/blob/main/Tutorials/tutorial2_structured_jet.ipynb)
 
 ## 🍉 Installing for development
 

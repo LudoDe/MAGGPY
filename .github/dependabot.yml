@@ -13,3 +13,5 @@ updates:
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 5
+    exclude-paths:
+      - "requirements/paper2026.txt"

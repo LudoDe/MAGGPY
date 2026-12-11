@@ -1,0 +1,9 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        files: '^(src|tests)/.*\.py$'
+      - id: ruff-format
+        files: '^(src|tests)/.*\.py$'
+        args: [--check]
