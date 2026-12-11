@@ -4,18 +4,46 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+
+# First lint, then test, then push 
 jobs:
-  test:
+
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install Ruff
+        run: python -m pip install "ruff>=0.9"
+      - name: Check for syntax errors and undefined names
+        run: ruff check src tests
+
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+
     strategy:
+      fail-fast: false  # Turn this back on when not testing things REMEMBER
       matrix:
         python-version: ["3.10", "3.11"]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -23,15 +51,26 @@ jobs:
       - name: Install MAGGPY
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[plot,dev]"
+          python -m pip install -e ".[dev]"
 
-      - name: Test
-        run: pytest
+      - name: Run tests
+        run: pytest --cov=maggpy --cov-report=term-missing
 
-      - name: Build distributions
+  build:
+    name: Build distributions
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install build tools
+        run: python -m pip install "build>=1.2" "twine>=6" "check-wheel-contents>=0.6"
+      - name: Build
         run: python -m build
-
-      - name: Check distributions
-        run: |
-          python -m twine check dist/*
-          check-wheel-contents dist/*.whl
+      - name: Check metadata
+        run: python -m twine check dist/*
+      - name: Check wheel contents
+        run: check-wheel-contents dist/*.whl

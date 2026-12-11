@@ -5,14 +5,21 @@ This module contains all the functions needed to run the Monte Carlo simulation,
 """
 
 import functools
-import numpy 			as np 
-from scipy.special 		import gammaln
-from dataclasses 		import dataclass
-from scipy.integrate    import cumulative_trapezoid
-from typing             import Any, Dict, Optional, Callable
-from scipy.integrate    import cumulative_trapezoid, quad_vec
-from ..spectral_models  import broken_power_law
-from ..utils            import DEFAULT_LIMITS, luminosity_gen, compute_luminosity_distance, score_func_cvm
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from scipy.integrate import cumulative_trapezoid, quad_vec
+from scipy.special import gammaln
+
+from ..spectral_models import broken_power_law
+from ..utils import (
+    DEFAULT_LIMITS,
+    compute_luminosity_distance,
+    luminosity_gen,
+    score_func_cvm,
+)
 
 N_SIMS          = 20_000 #  Default
 
@@ -43,11 +50,11 @@ class SimParams:
     geometric_factor        : float = None  
 
     # MRD-related fields
-    P_z_interp              : Optional[Callable]    = None
-    z_grid                  : Optional[np.ndarray]  = None
-    P_z_density             : Optional[np.ndarray]  = None
-    total_merger_rate       : Optional[float]       = None
-    local_rate              : Optional[float]       = None  # R_0 at z=0 in Gpc^-3 yr^-1
+    P_z_interp              : Callable | None    = None
+    z_grid                  : np.ndarray | None  = None
+    P_z_density             : np.ndarray | None  = None
+    total_merger_rate       : float | None       = None
+    local_rate              : float | None       = None  # R_0 at z=0 in Gpc^-3 yr^-1
     
     def __post_init__(self):
         # Automatically compute derived parameters
@@ -130,7 +137,7 @@ def generate_macro_properties(thetas : list, params : SimParams, interps :Interp
     }
 
 def make_observations(thetas, params : SimParams, interps : Interps, 
-                      limits : Dict[str, Any] = DEFAULT_LIMITS, n_events : int = N_SIMS):
+                      limits : dict[str, Any] = DEFAULT_LIMITS, n_events : int = N_SIMS):
     """
     Accumulates GRB observables until the number of counts reaches min_count.
 
@@ -199,8 +206,8 @@ def log_likelihood(
         thetas              : list, 
         params              : SimParams, 
         interps             : Interps, 
-        limits              : Dict[str, Any]    = DEFAULT_LIMITS,
-        n_years             : float             = None,
+        limits              : dict[str, Any]    = DEFAULT_LIMITS,
+        n_years             : float | None      = None,
         n_events_fixed      : int               = 20_000  # NEW: option to fix simulation size
     ):
     
@@ -450,7 +457,7 @@ def make_observations_with_iso(
         thetas, 
         params      : SimParams, 
         interps     : Interps, 
-        limits      : Dict[str, Any] = DEFAULT_LIMITS, 
+        limits      : dict[str, Any] = DEFAULT_LIMITS, 
         n_events    : int = N_SIMS
     ):
     """
@@ -482,9 +489,9 @@ def generate_grb_population(
         thetas: list,
         params: SimParams,
         interps: Interps,
-        limits: Dict[str, Any] = DEFAULT_LIMITS,
-        n_events: int = N_SIMS,
-        seed: int = None
+        limits: dict[str, Any]  = DEFAULT_LIMITS,
+        n_events: int           = N_SIMS,
+        seed: int | None        = None
     ) -> dict:
     """
     Generate a synthetic GRB population for posterior predictive checks.

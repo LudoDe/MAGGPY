@@ -1,14 +1,17 @@
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
-from pathlib import Path
 from scipy.stats import gaussian_kde
 
+from .plots_oop_epsilon import FjModelPlotter, LogNormalModelPlotter, ThetaCModelPlotter
 from .pop_plot import PopulationAnalysis
-from .plots_oop_epsilon import ThetaCModelPlotter, FjModelPlotter, LogNormalModelPlotter
 
 # Try importing the geometric efficiency generator, or define a fallback
 try:
-    from ..top_hat.geometric_eff import create_geometric_efficiency_lognormal_interpolator
+    from ..top_hat.geometric_eff import (
+        create_geometric_efficiency_lognormal_interpolator,
+    )
 except ImportError:
     print("Warning: Could not import create_geometric_efficiency_lognormal_interpolator. Using placeholder.")
     def create_geometric_efficiency_lognormal_interpolator(sigma_theta_c=0.5, minimum_theta_c=0.01):
@@ -97,11 +100,11 @@ def run_general_analysis():
     
     # 1.1 Combined Analysis (2x2 Grid: Rates vs Fj)
     print("Generating Combined Analysis Plot...")
-    fig1, _ = analyzer.plot_combined_analysis(f_max=5)
+    _, _ = analyzer.plot_combined_analysis(f_max=5)
     
     # 1.2 Violin Plots
     print("Generating Violin Plots...")
-    fig2, _ = analyzer.plot_fj_violins(filename="fj_violin_plot_structured")
+    _, _ = analyzer.plot_fj_violins(filename="fj_violin_plot_structured")
     
     # 1.3 sGRB Rate Posteriors
     print("Generating sGRB Rate Posteriors...")
@@ -120,7 +123,7 @@ def run_posterior_comparison(fiducial_name="fiducial_Hrad_A1.0"):
 
     import emcee
     
-    fig, ax = plt.subplots(figsize=(10, 8))
+    _, ax = plt.subplots(figsize=(10, 8))
     
     # Viridis colors
     colors = plt.cm.viridis(np.linspace(0, 1, len(models_config) + 1))
@@ -132,31 +135,27 @@ def run_posterior_comparison(fiducial_name="fiducial_Hrad_A1.0"):
             print(f"Skipping {label}: {h5_path} not found.")
             continue
             
-        try:
-            backend = emcee.backends.HDFBackend(str(h5_path), read_only=True)
-            # -1 usually captures the last parameter, which is fj in these configs
-            # explicitly using the index provided in config if logic varies, 
-            # but usually fj is the last or second to last param. 
-            # Based on user logic:
-            samples = backend.get_chain(discard=config["discard"], thin=config["thin"], flat=True)
-            fj_samples = samples[:, -1] # Assuming fj is always last
-            
-            # Filter
-            fj_samples = fj_samples[fj_samples > 0]
-            
-            if len(fj_samples) < 100: continue
-            
-            # KDE
-            log_fj = np.log10(fj_samples)
-            kde = gaussian_kde(log_fj, bw_method=0.3)
-            x_grid = np.logspace(-3, 1, 500)
-            pdf = kde(np.log10(x_grid))
-            
-            ax.plot(x_grid, pdf, label=label, color=colors[i], lw=3)
-            ax.fill_between(x_grid, pdf, color=colors[i], alpha=0.2)
-            
-        except Exception as e:
-            print(f"Error processing {label}: {e}")
+        backend = emcee.backends.HDFBackend(str(h5_path), read_only=True)
+        # -1 usually captures the last parameter, which is fj in these configs
+        # explicitly using the index provided in config if logic varies, 
+        # but usually fj is the last or second to last param. 
+        # Based on user logic:
+        samples = backend.get_chain(discard=config["discard"], thin=config["thin"], flat=True)
+        fj_samples = samples[:, -1] # Assuming fj is always last
+        
+        # Filter
+        fj_samples = fj_samples[fj_samples > 0]
+        
+        if len(fj_samples) < 100: continue
+        
+        # KDE
+        log_fj = np.log10(fj_samples)
+        kde = gaussian_kde(log_fj, bw_method=0.3)
+        x_grid = np.logspace(-3, 1, 500)
+        pdf = kde(np.log10(x_grid))
+        
+        ax.plot(x_grid, pdf, label=label, color=colors[i], lw=3)
+        ax.fill_between(x_grid, pdf, color=colors[i], alpha=0.2)
 
     ax.axvline(1, color='gray', linestyle='--', alpha=0.8, lw=2)
     
@@ -212,7 +211,7 @@ def run_theta_star_grid_analysis():
     geom_eff_ln = create_geometric_efficiency_lognormal_interpolator(sigma_theta_c=0.5)
 
     # 3.3 Generate 2x2 Plot
-    fig, axes = plt.subplots(2, 2, figsize=(22, 18))
+    _, axes = plt.subplots(2, 2, figsize=(22, 18))
     ((ax1, ax2), (ax3, ax4)) = axes
 
     # Panel 1: Fixed Theta C
@@ -311,11 +310,11 @@ def initialize_unified_plotter():
 def plot_all_unified(analyzer, plotter_theta_c, plotter_flat, plotter_ln):
     # 1.1 Combined Analysis (2x2 Grid: Rates vs Fj)
     print("Generating Combined Analysis Plot...")
-    fig1, _ = analyzer.plot_combined_analysis(f_max=5)
+    _, _ = analyzer.plot_combined_analysis(f_max=5)
     
     # 1.2 Violin Plots
     print("Generating Violin Plots...")
-    fig2, _ = analyzer.plot_fj_violins(filename="fj_violin_plot_structured")
+    _, _ = analyzer.plot_fj_violins(filename="fj_violin_plot_structured")
     
     # 1.3 sGRB Rate Posteriors
     print("Generating sGRB Rate Posteriors...")
@@ -326,7 +325,7 @@ def plot_all_unified(analyzer, plotter_theta_c, plotter_flat, plotter_ln):
     geom_eff_ln = create_geometric_efficiency_lognormal_interpolator(sigma_theta_c=0.5)
 
     # 3.3 Generate 2x2 Plot
-    fig, axes = plt.subplots(2, 2, figsize=(22, 18))
+    _, axes = plt.subplots(2, 2, figsize=(22, 18))
     ((ax1, ax2), (ax3, ax4)) = axes
 
     # Panel 1: Fixed Theta C

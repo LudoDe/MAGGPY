@@ -2,61 +2,62 @@
 Compact plotting utilities for Top Hat GRB model MCMC results.
 """
 
-import emcee
-import corner
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass
+from pathlib import Path
+from typing import ClassVar
+
+import corner
+import emcee
+import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
+import numpy as np
 
 
 @dataclass
 class TopHatLabels:
     """Label configurations for different Top Hat models."""
-    EPSILON = {
+    EPSILON : ClassVar = {
         "params": [r"$k$", r"$\log_{10}(L_0/10^{49}\mathrm{erg/s})$", 
                    r"$\log_{10}(\mu_E/\mathrm{keV})$", r"$\sigma_E$", r"$\log(\epsilon)$"],
         "ranges": [(1.5, 6), (-2, 6), (1, 6.5), (0, 1.8), (-5, -1)],
         "log_last": True,  # Whether to log-transform the last parameter
     }
-    FLAT_THETA = {
+    FLAT_THETA : ClassVar= {
         "params": [r"$k$", r"$\log_{10}(L_0)$", r"$\log_{10}(\mu_E)$", 
                    r"$\sigma_E$", r"$\theta_{c,\max}$ (deg)", r"$f_j$"],
         "ranges": [(1.5, 6), (-2, 7), (0.1, 7), (0, 2.5), (1, 25), (0, 10)],
         "log_last": False,
     }
-    LOGNORMAL_THETA = {
+    LOGNORMAL_THETA : ClassVar = {
         "params": [r"$k$", r"$\log_{10}(L_0)$", r"$\log_{10}(\mu_E)$", 
                    r"$\sigma_E$", r"$\log_{10}(\theta_{c,\mathrm{med}})$", r"$f_j$"],
         "ranges": [(1.5, 6), (-2, 7), (0.1, 7), (0, 2.5), (np.log10(5), np.log10(25)), (0, 10)],
         "log_last": False,
     }
-    LOGNORMAL_THETA_FLAT = {
+    LOGNORMAL_THETA_FLAT : ClassVar= {
         "params": [r"$k$", r"$\log_{10}(L_0)$", r"$\log_{10}(\mu_E)$", 
                    r"$\sigma_E$", r"$\theta_{c,\mathrm{med}}$", r"$f_j$"],
         "ranges": [(1.5, 6), (-2, 7), (0.1, 7), (0, 2.5), (1, 25), (0, 10)],
         "log_last": False,
     }
-    THETA_C = {
+    THETA_C : ClassVar = {
         "params": [r"$k$", r"$\log_{10}(L_0)$", r"$\log_{10}(\mu_E)$", 
                    r"$\sigma_E$", r"$\theta_c$ (deg)", r"$f_j$"],
         "ranges": [(1.5, 6), (-2, 7), (0.1, 7), (0, 2.5), (0, 25), (0, 10)],
         "log_last": False,
     }
-    THETA_C_FLAT_UNIQUE = {
+    THETA_C_FLAT_UNIQUE : ClassVar = {
         "params": [r"$k$", r"$\log_{10}(L_0)$", r"$\log_{10}(\mu_E)$", 
                    r"$\sigma_E$", r"$f_j$"],
         "ranges": [(1.5, 6), (-2, 7), (0.1, 7), (0, 2.5), (0, 10)],
         "log_last": False,
     }        
 
+COLORS = {'sim': '#1f77b4', 'obs': '#ff7f0e', 'fill': '#2ca02c'}
+
 class TopHatPlotter:
     """Visualization tools for Top Hat model MCMC results."""
-    
-    COLORS = {'sim': '#1f77b4', 'obs': '#ff7f0e', 'fill': '#2ca02c'}
-    
+        
     def __init__(self, backend: emcee.backends.HDFBackend, output_dir: Path,
                  model_type: str = "epsilon", burn_in: int = 1000, thin: int = 15):
         self.backend = backend
@@ -75,7 +76,7 @@ class TopHatPlotter:
         """Get processed chain samples."""
         return self.backend.get_chain(discard=self.burn_in, thin=self.thin, flat=flat)
     
-    def get_blobs(self) -> Dict[str, np.ndarray]:
+    def get_blobs(self) -> dict[str, np.ndarray]:
         """Get blob data (likelihood components)."""
         blobs = self.backend.get_blobs(discard=self.burn_in, flat=True)
         return {name: blobs[name] for name in blobs.dtype.names}
@@ -125,17 +126,17 @@ class TopHatPlotter:
         if self.log_last:
             samples[:, -1] = np.log10(samples[:, -1])
         
-        default_kwargs = dict(
-            labels=self.labels, range=self.ranges, quantiles=[0.16, 0.5, 0.84],
-            show_titles=False, title_kwargs={"fontsize": 14, "loc": "left"},
-            label_kwargs={"fontsize": 16}, levels=[0.68, 0.95],
-            plot_datapoints=False, 
-            plot_density=False,      # Disable the density colormap
-            fill_contours=True,      # Filled smooth contours only,
-            bins=30,                # More bins = finer grid before smoothing
-            smooth=1.5,              # Moderate smoothing
-            smooth1d=1.0,
-        )
+        default_kwargs = {
+            "labels": self.labels, "range": self.ranges, "quantiles": [0.16, 0.5, 0.84],
+             "show_titles": False, "title_kwargs": {"fontsize": 14, "loc": "left"},
+             "label_kwargs": {"fontsize": 16}, "levels": [0.68, 0.95],
+             "plot_datapoints": False, 
+             "plot_density": False,      # Disable the density colormap
+             "fill_contours": True,      # Filled smooth contours only,
+             "bins": 30,                # More bins = finer grid before smoothing
+             "smooth": 1.5,              # Moderate smoothing
+             "smooth1d": 1.0,
+         }
         default_kwargs.update(kwargs)
 
         #Set1 first color
@@ -248,7 +249,7 @@ class TopHatPlotter:
         axs[2].set(xlabel='Rate (GRBs/year)', ylabel='Density')
         axs[2].text(0.05, 0.95, f'$\\mu$={np.mean(rates):.1f}\n$\\sigma$={np.std(rates):.1f}',
                     transform=axs[2].transAxes, va='top', fontsize=10,
-                    bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
+                    bbox={"boxstyle": 'round', "facecolor": 'white', "alpha": 0.8})
         axs[2].legend(fontsize=10)
         
         plt.tight_layout()
@@ -310,14 +311,14 @@ class TopHatPlotter:
         labels = self.labels[-2:]
         ranges = self.ranges[-2:]
         
-        default_kwargs = dict(
-            labels=labels, range=ranges, quantiles=[0.16, 0.5, 0.84],
-            show_titles=False,  # No titles as requested
-            label_kwargs={"fontsize": 16}, levels=[0.68, 0.95],
-            plot_datapoints=False, smooth=1.0, bins=25,         
-            plot_density=False,      # Disable the density colormap
-            fill_contours=True,      # Filled smooth contours only,
-        )
+        default_kwargs = {
+            "labels": labels, "range": ranges, "quantiles": [0.16, 0.5, 0.84],
+            "show_titles": False,  # No titles as requested
+            "label_kwargs": {"fontsize": 16}, "levels": [0.68, 0.95],
+            "plot_datapoints": False, "smooth": 1.0, "bins": 25,         
+            "plot_density": False,      # Disable the density colormap
+            "fill_contours": True,      # Filled smooth contours only,
+         }
         default_kwargs.update(kwargs)
 
         #Set1 first color

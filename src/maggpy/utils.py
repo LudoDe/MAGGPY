@@ -1,12 +1,13 @@
 import time
-import numpy            as np
-import scipy.special    as sc
-from pathlib            import Path
-from functools          import wraps
-from typing             import Any, Callable, Tuple
-from scipy.stats        import gengamma
-from astropy.cosmology  import FlatLambdaCDM, Planck18
-from scipy.stats        import cramervonmises_2samp
+from collections.abc import Callable
+from functools import wraps
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import scipy.special as sc
+from astropy.cosmology import FlatLambdaCDM, Planck18
+from scipy.stats import cramervonmises_2samp, gengamma
 
 DEFAULT_LIMITS = {
     "F_LIM"         : 4,         # 4 ph/cm^2/s in 64 ms
@@ -19,7 +20,8 @@ def luminosity_gen(A, n, rng=None):
     """Generate luminosities from modified Schechter distribution (Salafia et al 2024)."""
     return gengamma.rvs(a=(A - 1)/A, c=-A, size=n, random_state=rng)
 
-def compute_luminosity_distance(z, cosmology=FlatLambdaCDM(H0=Planck18.H0, Om0=Planck18.Om0)):
+DEFAULT_COSMOLOGY = FlatLambdaCDM(H0=Planck18.H0, Om0=Planck18.Om0)
+def compute_luminosity_distance(z, cosmology=DEFAULT_COSMOLOGY):
     """Compute luminosity distance in cm."""
     return cosmology.luminosity_distance(z).cgs.value
 
@@ -33,7 +35,8 @@ def cdf_sample(data, n, rng):
     u = rng.uniform(0, 1, n)
     return np.interp(u, np.linspace(0, 1, len(data)), x_sorted)
 
-def score_func_cvm(y_sim, y_obs, rng=np.random.default_rng(42)):
+DEFAULT_RNG = np.random.default_rng(42)
+def score_func_cvm(y_sim, y_obs, rng=DEFAULT_RNG):
     """Cramér-von Mises score function."""
     y_sim_f         = np.asarray(y_sim, dtype=np.float64)
     y_obs_f         = np.asarray(y_obs, dtype=np.float64)
@@ -50,7 +53,7 @@ def timer_decorator(func: Callable) -> Callable:
         A tuple containing the original function's result and the elapsed time.
     """
     @wraps(func)
-    def wrapper(*args, **kwargs) -> Tuple[Any, float]:
+    def wrapper(*args, **kwargs) -> tuple[Any, float]:
         start_time  = time.perf_counter()
         result      = func(*args, **kwargs)
         end_time    = time.perf_counter()
@@ -72,7 +75,7 @@ def running_avg(arr: np.ndarray, window_size: int = 1600) -> np.ndarray:
     avg = np.convolve(valid_values, np.ones(window_size) / window_size, mode='valid')
     return avg
 
-def create_run_dir(run_name: str = 'run', use_timestamp : bool = False, output_files_default : str = 'Output_files', QUIET_FLAG : bool = False) -> Path:
+def create_run_dir(run_name: str = 'run', use_timestamp : bool = False, output_files_default : str | Path = 'Output_files', QUIET_FLAG : bool = False) -> Path:
     """
     Create a directory to store the output files of a given run. The directory is created in the 'Output_files' folder
 

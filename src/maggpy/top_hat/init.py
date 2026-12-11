@@ -4,19 +4,20 @@ init.py - Initialization Module
 This module contains all the functions needed to initialize the Monte Carlo simulation. 
 """
 from __future__ import annotations
+
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
-import numpy            as np
-import pandas           as pd
-from pathlib            import Path
-from astropy            import units as u
-from typing             import Mapping, Callable
-from astropy.cosmology  import Planck18
-from .montecarlo        import create_k_interpolator
-from ..utils            import compute_luminosity_distance
-from ..redshift         import sample_from_mrd
-from ..data_io          import catalogue_prep
+import numpy as np
+import pandas as pd
+from astropy import units as u
+from astropy.cosmology import Planck18
 
+from ..data_io import catalogue_prep
+from ..redshift import sample_from_mrd
+from ..utils import compute_luminosity_distance
+from .montecarlo import create_k_interpolator
 
 SEED = 42  # Seed for reproducibility
 

@@ -1,27 +1,27 @@
-import emcee
-import corner
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 from pathlib import Path
-from IPython.display import display, Math
-from typing import Dict, List, Optional, Tuple
+from typing import ClassVar
+
+import corner
+import emcee
+import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
+import numpy as np
+from IPython.display import Math, display
+
+DEFAULT_QUANTILES = [16, 50, 84]
 
 class MCMCPlotter:
     """Encapsulates MCMC simulation analysis and plotting."""
 
-    DEFAULT_LABELS = ["k", r"$\log_{10}(\frac{E^*}{10^{49}erg})$", r"$\log_{10}(\frac{\mu_E}{keV})$", 
+    DEFAULT_LABELS : ClassVar = ["k", r"$\log_{10}(\frac{E^*}{10^{49}erg})$", r"$\log_{10}(\frac{\mu_E}{keV})$", 
                       r"$\sigma_{E}$", r"$\log_{10}(\frac{\mu_{\tau}}{s})$", r"$\sigma_{\tau}$", r"$f_j$"]
-        #remove the units for now
-    DEFAULT_LABELS = ["k", r"$\log_{10}(E^*)$", r"$\log_{10}(\mu_E)$", 
-                      r"$\sigma_{E}$", r"$\log_{10}(\mu_{\tau})$", r"$\sigma_{\tau}$", r"$f_j$"]
-    DEFAULT_RANGES = np.array([[1.5, 6], [-3, 2], [2, 5], [0.05, 1], [-2, 2.5], [0.05, 1.8], [0, 1]])
-    LATEX_LABELS = [r"k", r"\log_{10}(E^*)", r"\log_{10}(\mu_E)", r"\sigma_{E}", 
+    DEFAULT_RANGES : ClassVar = np.array([[1.5, 6], [-3, 2], [2, 5], [0.05, 1], [-2, 2.5], [0.05, 1.8], [0, 1]])
+    LATEX_LABELS : ClassVar = [r"k", r"\log_{10}(E^*)", r"\log_{10}(\mu_E)", r"\sigma_{E}", 
                     r"\log_{10}(\mu_\tau)", r"\sigma_\tau", r"f_j"]
 
-    def __init__(self, samplers: List[emcee.EnsembleSampler], names: Optional[List[str]] = None,
-                 labels: Optional[List[str]] = None, ranges: Optional[List[Tuple[float, float]]] = None,
-                 truths: Optional[List[float]] = None, output_dir: Optional[str] = None,
+    def __init__(self, samplers: list[emcee.EnsembleSampler], names: list[str] | None = None,
+                 labels: list[str] | None = None, ranges: list[tuple[float, float]] | None = None,
+                 truths: list[float] | None = None, output_dir: str | None = None,
                  burn_in: int = 0, thin: int = 1, **kwargs):
         self.samplers = samplers if isinstance(samplers, list) else [samplers]
         self.n_chains = len(self.samplers)
@@ -47,7 +47,7 @@ class MCMCPlotter:
         plt.close(fig)
 
     @staticmethod
-    def _log_binned_avg(arr: np.ndarray, n_bins: int = 30) -> Tuple[np.ndarray, np.ndarray]:
+    def _log_binned_avg(arr: np.ndarray, n_bins: int = 30) -> tuple[np.ndarray, np.ndarray]:
         valid = arr[~np.isnan(arr)]
         if len(valid) == 0:
             return np.array([]), np.array([])
@@ -121,7 +121,6 @@ class MCMCPlotter:
         fig.tight_layout()
         self._save_and_show(fig, filename, dpi=300, bbox_inches='tight')
 
-    DEFAULT_QUANTILES = [16, 50, 84]
     def create_parameter_table(self, quantiles=DEFAULT_QUANTILES) -> str:
         cols = "c" * (self.n_chains + (1 if self.truths else 0))
         header = rf"\begin{{array}}{{l{cols}}}" + "\n" + r"\hline" + "\n" + r"\text{Parameter} & "
@@ -170,21 +169,21 @@ class MCMCPlotter:
         min_samples = min(c.shape[0] for c in self.chains)
         chains = [c[:min_samples] for c in self.chains]
 
-        default_kwargs = dict(
-            bins=30,                # More bins = finer grid before smoothing
-            smooth=1.5,              # Moderate smoothing
-            smooth1d=1.0,
-            range=self.ranges, 
-            labels=self.labels, 
-            truths=self.truths,
-            plot_datapoints=False, 
-            show_titles=False, 
-            title_kwargs={"fontsize": 24, "loc": "left"},
-            label_kwargs={"fontsize": 26}, 
-            levels=[0.68, 0.95], 
-            plot_density=False,      # Disable the density colormap
-            fill_contours=True,      # Filled smooth contours only,
-        )
+        default_kwargs = {
+            "bins": 30,                # More bins = finer grid before smoothing
+            "smooth": 1.5,              # Moderate smoothing
+            "smooth1d": 1.0,
+            "range": self.ranges, 
+            "labels": self.labels, 
+            "truths": self.truths,
+            "plot_datapoints": False, 
+            "show_titles": False, 
+            "title_kwargs": {"fontsize": 24, "loc": "left"},
+            "label_kwargs": {"fontsize": 26}, 
+            "levels": [0.68, 0.95], 
+            "plot_density": False,      # Disable the density colormap
+            "fill_contours": True,      # Filled smooth contours only,
+        }
         default_kwargs.update(corner_kwargs)
         fig = corner.corner(chains[0], color=cols[0], **default_kwargs)
         for i, samples in enumerate(chains[1:], 1):
@@ -226,7 +225,7 @@ class MCMCPlotter:
         self._save_and_show(fig, filename)
 
 
-def _empirical_cdf_with_dkw(data: np.ndarray, alpha: float = 0.1) -> Tuple[np.ndarray, ...]:
+def _empirical_cdf_with_dkw(data: np.ndarray, alpha: float = 0.1) -> tuple[np.ndarray, ...]:
     data_sorted = np.sort(data)
     n = len(data_sorted)
     cdf = np.arange(1, n + 1) / n
@@ -234,8 +233,8 @@ def _empirical_cdf_with_dkw(data: np.ndarray, alpha: float = 0.1) -> Tuple[np.nd
     return data_sorted, cdf, np.maximum(0, cdf - eps), np.minimum(1, cdf + eps)
 
 
-def plot_cdf_comparison(data_dict: Dict[str, np.ndarray], simulated_dicts: Optional[List[Dict]] = None,
-                        output_dir: Optional[Path] = None, **kwargs):
+def plot_cdf_comparison(data_dict: dict[str, np.ndarray], simulated_dicts: list[dict] | None = None,
+                        output_dir: Path | None = None, **kwargs):
     """Plots and compares empirical CDFs of observed vs. simulated data."""
     sim_dicts = simulated_dicts or []
     colors = kwargs.get('colors', ['k'] + plt.cm.viridis(np.linspace(0, 1, len(sim_dicts))).tolist())
@@ -260,7 +259,7 @@ def plot_cdf_comparison(data_dict: Dict[str, np.ndarray], simulated_dicts: Optio
             ecdf_matrix = np.array([np.searchsorted(np.sort(s), x_common, side='right') / len(s) 
                                     for s in sim_dict[key]])
             lo, med, hi = np.percentile(ecdf_matrix, [5, 50, 95], axis=0)
-            ax.fill_between(x_common, lo, hi, color=colors[j+1], alpha=0.3, label='$90\%$ CI')
+            ax.fill_between(x_common, lo, hi, color=colors[j+1], alpha=0.3, label=r'$90\%$ CI')
             ax.plot(x_common, med, color=colors[j+1], ls='--', lw=2, label='Median')
 
         sorted_obs, cdf, *_ = _empirical_cdf_with_dkw(obs_data)

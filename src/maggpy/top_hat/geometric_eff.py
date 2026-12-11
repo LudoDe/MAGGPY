@@ -1,7 +1,7 @@
 import numpy as np
-from scipy.stats import lognorm
 from scipy.integrate import quad
 from scipy.interpolate import interp1d
+from scipy.stats import lognorm
 
 # =============================================================================
 # Fixed Theta_c Model (Single top-hat jet)

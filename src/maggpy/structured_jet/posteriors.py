@@ -4,23 +4,26 @@ posteriors.py - Posterior Predictive Checks Module
 This module provides helper functions to produce, store and read observables. 
 """
 
-import numpy        as np
-from .montecarlo    import DEFAULT_LIMITS, N_SIMS, make_observations_with_iso
-from typing         import Any, Dict, List
+from typing import Any
+
+import numpy as np
+
+from .montecarlo import DEFAULT_LIMITS, N_SIMS, make_observations_with_iso
+
 
 def extract_samples_and_calculate_cdfs(
     sampler                 : Any,
     default_params          : Any,
     default_interpolator    : Any,
     choices                 : int   = 100,
-    chain_kargs             : Dict[str, Any] = None,
+    chain_kargs             : dict[str, Any] | None = None,
     flatten                 : bool  = True,
     discard                 : int   = 3_000,
     limits                  : Any   = DEFAULT_LIMITS,
     years_of_data_simulated : float = 10,
     n_sims                  : int   = N_SIMS,
     use_best                : bool  = False
-) -> Dict[str, List[Any]]:
+) -> dict[str, list[Any]]:
     """
     Extract a subset of samples from an MCMC sampler and calculate corresponding CDFs.
 
@@ -70,13 +73,13 @@ def extract_samples_and_calculate_cdfs(
 
     for sample in samples:
         observables = generate_observables(sample, default_params, default_interpolator, limits=limits, years_of_data_simulated=years_of_data_simulated, n_sims=n_sims)
-        for key in cdfs.keys():
+        for key, value in cdfs.items():
             if type(observables) is float:
                 continue
-            if not (key in observables.keys()):
+            if not (key in observables):
                 continue
             # in case of nan observables, skip
-            cdfs[key].append(observables[key])
+            value.append(observables[key])
 
     if flatten:
         for key, value in cdfs.items():
@@ -90,10 +93,10 @@ def generate_observables(
         thetas, 
         default_params, 
         default_interpolator, 
-        limits                      : Dict[str, Any]    = DEFAULT_LIMITS,
+        limits                      : dict[str, Any]    = DEFAULT_LIMITS,
         years_of_data_simulated     : float             = 10,
         n_sims                      : int               = N_SIMS
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
     """
     Calculates the log likelihood based on the collected GRB observables.
 
@@ -155,10 +158,10 @@ def generate_observables(
     }
 
 def calculate_cdf_bounds(
-    arrays: List[np.ndarray],
+    arrays: list[np.ndarray],
     x_grid: np.ndarray,
     percentiles: tuple = (5, 50, 95)
-) -> Dict[str, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """
     Calculate CDF percentile bounds from multiple realizations.
     

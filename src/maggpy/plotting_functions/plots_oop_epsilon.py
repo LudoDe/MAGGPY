@@ -1,18 +1,21 @@
 # plot_oop_epsilon.py
 
 import json
-import emcee
-import numpy as np
-import matplotlib.pyplot as plt
+from collections.abc import Callable
 from pathlib import Path
-from scipy.stats import gaussian_kde, binned_statistic, lognorm
-from scipy.optimize import brentq
-from matplotlib.patches import Patch
-from matplotlib.lines import Line2D
-from typing import List, Dict, Any, Callable, Optional
+from typing import Any
+
+import emcee
 import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib import cm
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 from matplotlib.ticker import LogLocator, ScalarFormatter
+from scipy.optimize import brentq
+from scipy.stats import binned_statistic, gaussian_kde, lognorm
+
 from ..init import create_run_dir
 
 FONTSIZE = 22
@@ -41,17 +44,19 @@ def draw_vertical_violin(ax, log_data, x_pos, y_base, color, hatch=None,
     ax.plot([x_pos - width_at_med, x_pos + width_at_med], [median_y, median_y], 
             color="k", lw=2.3, zorder=3)
 
+# Pre-define styles to avoid re-declaring in every method
+# TODO SHARE THESE COLORS FOR ALL ALPHAS ?
+COLORS = ["#3333a1", "#a155e7", "#e28ca8", "#f5b57f"]
+MARKERS = ["o", "s", "^", "D"]
+
 class BaseModelPlotter:
     """
     Base class with shared functionality for plotting MCMC model comparison results.
     """
-    # Pre-define styles to avoid re-declaring in every method
-    COLORS = ["#3333a1", "#a155e7", "#e28ca8", "#f5b57f"]
-    MARKERS = ["o", "s", "^", "D"]
 
     def __init__(
         self,
-        samp_names: List[str],
+        samp_names: list[str],
         base_dir: str,
         data_files_dir: str,
         output_dir: str,
@@ -79,14 +84,14 @@ class BaseModelPlotter:
         }
 
         # Cache unique alphas for plotting groups
-        self.alpha_keys = sorted(list(set(d["alpha"] for d in self.model_data)))
+        self.alpha_keys = sorted({d["alpha"] for d in self.model_data})
         
         # Setup Colormap constraints
         self.cmap   = plt.cm.viridis
         rates       = [d["rate"] for d in self.model_data if not np.isnan(d["rate"])] # just a list of self.local_rates, for colormap reasons
         self.norm = mcolors.LogNorm(vmin=min(rates) if rates else 0.1, vmax=max(rates) if rates else 1000)
     
-    def _load_json(self, file_path: Path) -> Dict:
+    def _load_json(self, file_path: Path) -> dict:
         with open(file_path, "r") as f:
             return json.load(f)
     
@@ -101,7 +106,7 @@ class BaseModelPlotter:
     
     def _load_and_process_data(
         self, samp_names, base_dir, local_rates, discard, thin
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         processed_data = []
         print("Loading and processing model data...")
 
@@ -143,14 +148,14 @@ class BaseModelPlotter:
         print(f"Successfully processed {len(processed_data)} models.")
         return processed_data
     
-    def _extract_model_specific_samples(self, data: Dict[str, Any]): pass
+    def _extract_model_specific_samples(self, data: dict[str, Any]): pass
     
     def _iter_alpha_groups(self):
         """Helper generator to iterate over models grouped by alpha."""
         for i, alpha in enumerate(self.alpha_keys):
             style = {
-                'color': self.COLORS[i % len(self.COLORS)],
-                'marker': self.MARKERS[i % len(self.MARKERS)],
+                'color': COLORS[i % len(COLORS)],
+                'marker': MARKERS[i % len(MARKERS)],
                 'label': f'$\\alpha_{{CE}} = {alpha[1:]}$'
             }
             # Filter models for this alpha
@@ -166,7 +171,7 @@ class BaseModelPlotter:
         bins = np.logspace(np.log10(min_theta), np.log10(max_theta), n_bins + 1)
         
         # Calculate 95th Percentile in each bin
-        p95_per_bin, bin_edges, bin_indices = binned_statistic(
+        p95_per_bin, _, bin_indices = binned_statistic(
             theta_samples, fj_samples, 
             statistic=lambda y: np.percentile(y, 95), 
             bins=bins
@@ -210,7 +215,7 @@ class BaseModelPlotter:
 
     def plot_theta_star_robust_vs_rate(self, filename: str = "theta_star_robust_vs_rate.pdf",
                                        boundary_limit: float = 9.0, n_bins: int = 50, label_flag: int = 0,
-                                       beaming_func: callable = None, legend_flag: bool = False, xlabel: bool = False, ax=None):
+                                       beaming_func: callable | None = None, legend_flag: bool = False, xlabel: bool = False, ax=None):
         """
         Plot the robustly estimated theta* vs local BNS rate.
         
@@ -282,9 +287,9 @@ class BaseModelPlotter:
 
     # NEW 
     def _plot_grid_base(self, filename: str, draw_cell_callback: Callable, 
-                        grid_lines: List[float], min_log: float, max_log: float,
-                        label_generator: Optional[Callable] = None, 
-                        legend_handles: List = None):
+                        grid_lines: list[float], min_log: float, max_log: float,
+                        label_generator: Callable | None = None, 
+                        legend_handles: list | None = None):
         """
         Generic plotting grid-based violin plots.
         
@@ -313,8 +318,8 @@ class BaseModelPlotter:
 
             # Draw Right-Side Labels
             if label_generator:
-                log_range = np.linspace(min_log, max_log, 100)
-                y_pos_func = lambda v: y_base + np.interp(v, [min_log, max_log], [0, 0.9])
+                #BO23 Function definition does not bind loop variable y_base
+                y_pos_func = lambda v, y_b = y_base: y_b + np.interp(v, [min_log, max_log], [0, 0.9])
                 label_generator(ax, len(all_models), y_pos_func)
 
             # Draw Data
@@ -361,7 +366,7 @@ class FjModelPlotter(BaseModelPlotter):
         # Simply call super, no loop here!
         super().__init__(*args, **kwargs)
 
-    def _extract_model_specific_samples(self, data: Dict[str, Any]):
+    def _extract_model_specific_samples(self, data: dict[str, Any]):
         # This is called automatically during initialization for each model
         data["theta_c_samples"] = data["all_samples"][:, self.theta_c_idx]
         data["fj_samples"]      = data["all_samples"][:, self.fj_idx]
@@ -377,14 +382,14 @@ class LogNormalModelPlotter(BaseModelPlotter):
         self.fj_idx = fj_idx
         super().__init__(*args, **kwargs)
 
-    def _extract_model_specific_samples(self, data: Dict[str, Any]):
+    def _extract_model_specific_samples(self, data: dict[str, Any]):
         data["theta_c_samples"] = data["all_samples"][:, self.theta_c_idx]
         data["fj_samples"] = data["all_samples"][:, self.fj_idx]
 
     def plot_lognormal_tail_fraction_vs_rate(self, cut_deg: float = 15.0, 
                                              sigma_log10: float = 0.5,
                                              filename: str = "lognormal_tail_fraction_vs_rate.pdf", 
-                                             beaming_func: callable = None,
+                                             beaming_func: callable | None = None,
                                              xlabel: bool = False, 
                                              ax = None):
         """
@@ -471,7 +476,7 @@ class ThetaCModelPlotter(BaseModelPlotter):
         self.fj_idx         = fj_idx
         super().__init__(*args, **kwargs)
 
-    def _extract_model_specific_samples(self, data: Dict[str, Any]):
+    def _extract_model_specific_samples(self, data: dict[str, Any]):
         data["theta_c_samples"] = data["all_samples"][:, self.theta_c_idx]
         data["fj_samples"]      = data["all_samples"][:, self.fj_idx]
         # Pre-calculate epsilon to save time in loops epsilon = f_j * (1 - cos(theta_c))
@@ -504,7 +509,11 @@ class ThetaCModelPlotter(BaseModelPlotter):
         self._plot_grid_base(filename, cell_drawer, [1e-4, 1e-3, 1e-2, 1e-1, 1], 
                              min_log, max_log, label_generator=label_gen)
 
-    def plot_violins_fj_at_fixed_angles(self, theta_c_values=[5, 10, 20], filename="fj_fixed.pdf"):
+    def plot_violins_fj_at_fixed_angles(self, theta_c_values=None, filename="fj_fixed.pdf"):
+
+        if theta_c_values is None:
+            theta_c_values = [5, 10, 20]
+
         min_log, max_log = -1, 1
         beam_denoms = [(1 - np.cos(np.deg2rad(th))) for th in theta_c_values]
         offsets = [(i - (len(theta_c_values) - 1) / 2) * 0.23 for i in range(len(theta_c_values))]
@@ -529,13 +538,18 @@ class ThetaCModelPlotter(BaseModelPlotter):
         self._plot_grid_base(filename, cell_drawer, [1e-1, 1, 10], min_log, max_log, 
                              label_generator=label_gen, legend_handles=legend_h)
 
-    def plot_fj_fraction_vs_rate(self, theta_c_values: List[float] = [5, 10, 20], 
-                                fj_threshold: float = 1.0, 
-                                filename: str = "fj_fraction_vs_rate.pdf"):
+    def plot_fj_fraction_vs_rate(
+            self, theta_c_values: list[float] | None = None, 
+            fj_threshold: float = 1.0, 
+            filename: str = "fj_fraction_vs_rate.pdf"
+        ):
         """
         Plot the fraction of implied f_j samples <= threshold vs local BNS rate 
         for different theta_c assumptions.
         """
+        if theta_c_values is None:
+            theta_c_values = [5, 10, 20]
+
         fig, ax = plt.subplots(figsize=(10, 8))
         
         # --- 1. Setup Styles & Constants ---

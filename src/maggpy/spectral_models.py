@@ -4,7 +4,6 @@ spectral_models.py - Spectral Model Functions
 This module contains spectral model functions used across the simulation.
 """
 
-import numpy as np
 
 # Default spectral parameters
 DEFAULT_SPECTRAL_PARAMS = {

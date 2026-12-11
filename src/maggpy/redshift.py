@@ -1,18 +1,20 @@
 # filepath: 
+from collections.abc import Callable
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 from astropy import units as u
 from astropy.cosmology import FlatLambdaCDM, Planck18
 from scipy.interpolate import interp1d
-from pathlib import Path
-from typing import Callable, Tuple, Optional
-import pandas as pd
+from scipy.integrate import cumulative_trapezoid
 
 # using older numpy version so trapezoid is sometimes trapz make a quick check
 if not hasattr(np, 'trapezoid'): np.trapezoid = np.trapz
 
 def get_redshift_quantities(
     mrd_path : Path,
-) -> Tuple[float, float, np.ndarray, np.ndarray]:
+) -> tuple[float, float, np.ndarray, np.ndarray]:
     """
     Load MRD (Merger Rate Density) data and compute redshift distribution.
     
@@ -55,7 +57,7 @@ def sample_from_mrd(
     z_grid: np.ndarray,
     P_z_density : np.ndarray,
     n_samples   : int,
-    rng         : np.random.Generator = np.random.default_rng(42)
+    rng         : np.random.Generator | None = None
 ) -> np.ndarray:
     """
     Sample redshifts from the MRD probability distribution using inverse CDF.
@@ -69,11 +71,16 @@ def sample_from_mrd(
     Returns:
         z_samples: Array of sampled redshifts
     """
-    
+
+    if rng is None:
+        rng = np.random.default_rng(42)
+        
     # Build CDF
-    cdf         = np.cumsum(P_z_density)
+    cdf         = cumulative_trapezoid(P_z_density, z_grid, initial=0.0) #np.cumsum(P_z_density) in case dz is not constant
     cdf         = cdf / cdf[-1]  # Normalize
     cdf_interp  = interp1d(cdf, z_grid, kind='linear', bounds_error=False, fill_value=(z_grid[0], z_grid[-1]))
+
+
     
     # Inverse CDF sampling
     u           = rng.uniform(0, 1, n_samples)
@@ -88,7 +95,7 @@ def get_mrd_rate_interpolator(
     component: str = "BNSs",
     sigma: float = 0.1,
     filename: str = "MRD_spread_15Z_40_No_MandF2017_0.1_No_No_0.dat"
-) -> Tuple[Callable, float]:
+) -> tuple[Callable, float]:
     """
     Get an interpolator for R(z) - the merger rate density as function of redshift.
     

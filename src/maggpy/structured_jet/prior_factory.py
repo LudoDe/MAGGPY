@@ -1,6 +1,6 @@
-from math       import  inf
-from typing     import  Dict
-import          numpy   as np
+from math import inf
+
+import numpy as np
 
 DEFAULT_PRIOR_BOUNDS = {
     'k'         : (1.5, 6),
@@ -12,7 +12,7 @@ DEFAULT_PRIOR_BOUNDS = {
     'f_j'       : (0, 1)
 }
 
-def create_log_prior(bounds: Dict[str, tuple] = DEFAULT_PRIOR_BOUNDS) -> callable:
+def create_log_prior(bounds: dict[str, tuple] = DEFAULT_PRIOR_BOUNDS) -> callable:
     """
     Factory function to create a log_prior function with hardcoded bounds.
     
@@ -83,7 +83,7 @@ DEFAULT_PRIOR_BOUNDS_YONETOKU = {
 
 
 def create_log_prior_yonetoku(
-        bounds: Dict[str, tuple] = DEFAULT_PRIOR_BOUNDS_YONETOKU,
+        bounds: dict[str, tuple] = DEFAULT_PRIOR_BOUNDS_YONETOKU,
 ) -> callable:
     """
     Factory for the 8-parameter Yonetoku log-prior.

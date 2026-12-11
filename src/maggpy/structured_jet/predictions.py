@@ -1,8 +1,15 @@
-import numpy as np
-from typing import Dict, Any
-from .montecarlo import SimParams, Interps, generate_macro_properties, compute_time_evolution
+from typing import Any
 
-DEFAULT_LIMITS_GRINTA: Dict[str, Any] = {
+import numpy as np
+
+from .montecarlo import (
+    Interps,
+    SimParams,
+    compute_time_evolution,
+    generate_macro_properties,
+)
+
+DEFAULT_LIMITS_GRINTA: dict[str, Any] = {
     "T90_LIM"       : 2,         # 2 s
     "EP_LIM_UPPER"  : 10_000,    # 10_000 keV
     "EP_LIM_LOWER"  : 50,        # 50 keV
@@ -13,7 +20,7 @@ def peak_flux_lim(time_array, slope = -0.5, intercept = -0.50):
     return 10**(intercept) * time_array**(slope)
 
 def make_observations_w_sensitivity(thetas, params : SimParams, interps : Interps, 
-                      limits : Dict[str, Any] = DEFAULT_LIMITS_GRINTA, n_yrs : float = 4):
+                      limits : dict[str, Any] = DEFAULT_LIMITS_GRINTA, n_yrs : float = 4):
     """
     Accumulates GRB observables until the number of counts reaches min_count.
 
@@ -59,7 +66,7 @@ def make_observations_w_sensitivity(thetas, params : SimParams, interps : Interp
 
     t_90_array, f_det_in    = compute_time_evolution(m_prop_triggered, interps)
     detection_mask = (
-        (t_90_array             < limits["T90_LIM"]) 
+        t_90_array             < limits["T90_LIM"] 
     )
 
     triggered_events = np.sum(detection_mask) # Total triggered events before shape cuts

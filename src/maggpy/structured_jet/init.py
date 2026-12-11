@@ -4,15 +4,18 @@ init.py - Initialization Module
 This module contains all the functions needed to initialize the Monte Carlo simulation. 
 """
 
-import numpy                as np
-import pandas               as pd
-from pathlib                import Path
-from scipy                  import integrate
-from typing                 import Any, Callable, Dict, Tuple
-from .montecarlo            import SimParams, Interps
-from ..spectral_models      import broken_power_law, DEFAULT_SPECTRAL_PARAMS
-from ..data_io              import get_Rf_Re, get_alpha_n_alpha_e, catalogue_prep
-from ..redshift             import get_redshift_quantities, sample_from_mrd
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from scipy import integrate
+
+from ..data_io import catalogue_prep, get_alpha_n_alpha_e, get_Rf_Re
+from ..redshift import get_redshift_quantities, sample_from_mrd
+from ..spectral_models import DEFAULT_SPECTRAL_PARAMS, broken_power_law
+from .montecarlo import Interps, SimParams
 
 SEED = 42  # Seed for reproducibility
 
@@ -20,12 +23,14 @@ DEFAULT_PARAMS = DEFAULT_SPECTRAL_PARAMS.copy()
 DEFAULT_PARAMS["theta_c"]       = 3.4  # Ghirlanda half-angle of jet core (from GW170817)
 DEFAULT_PARAMS["theta_v_max"]   = 10  # Maximum viewing angle to simulate (in degrees) as to not waste time on very off-axis events that are not detectable
 
+EP_DEFF = np.logspace(-3, 5, 200)
+
 def create_integral_interpolators( 
     alpha   : float = DEFAULT_SPECTRAL_PARAMS["alpha"],
     beta_s  : float = DEFAULT_SPECTRAL_PARAMS["beta_s"],
     n       : float = DEFAULT_SPECTRAL_PARAMS["n"],
-    E_p_arr : np.ndarray = np.logspace(-3, 5, 200),  # E_p range from 10^1 to 10^4
-) -> Tuple[Callable[[np.ndarray], np.ndarray], Callable[[np.ndarray], np.ndarray], 
+    E_p_arr : np.ndarray = EP_DEFF,  # E_p range from 10^1 to 10^4
+) -> tuple[Callable[[np.ndarray], np.ndarray], Callable[[np.ndarray], np.ndarray], 
            Callable[[np.ndarray], np.ndarray], Callable[[np.ndarray], np.ndarray], np.ndarray]:
     """
     Calculates model integrals numerically and returns interpolators.
@@ -64,11 +69,11 @@ def create_integral_interpolators(
     integrand_funcs = [integrand_0, integrand_0, integrand_1, integrand_1, integrand_0] #integral 4 is fluence in BATSE range, as t90 is measured in BATSE range
     
     # Compute each integral for all E_p values
-    for func, bounds in zip(integrand_funcs, bounds):
+    for func, bounds_in in zip(integrand_funcs, bounds):
         def integrand_wrapper(E, E_p=E_p_arr, func=func):
             return func(E, E_p)
         
-        results, _ = integrate.quad_vec(integrand_wrapper, bounds[0] , bounds[1])
+        results, _ = integrate.quad_vec(integrand_wrapper, bounds_in[0] , bounds_in[1])
         
         integral_results.append(results)
     
@@ -101,9 +106,9 @@ def load_custom_structure_constants(param_to_mod, structure_source):
 def initialize_simulation(
         datafiles   : Path, 
         mrd_path    : Path,
-        params      : Dict[str, Any]    = DEFAULT_PARAMS,
+        params      : dict[str, Any]    = DEFAULT_PARAMS,
         size_test   : int = 2_000
-    ) -> Tuple[SimParams, Interps, Dict[str, np.ndarray]]:
+    ) -> tuple[SimParams, Interps, dict[str, np.ndarray]]:
     """
     Initialize the Monte Carlo simulation by loading necessary data and computing integrals.
 

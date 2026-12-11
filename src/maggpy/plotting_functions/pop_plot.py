@@ -5,26 +5,26 @@ Centralized module for GW population analysis, data preprocessing, and visualiza
 """
 
 import json
+from pathlib import Path
+from typing import Any
+
 import emcee
-import numpy as np
-import pandas as pd
-import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
-import matplotlib.cm as cm
 import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
-from pathlib import Path
-from scipy.stats import gaussian_kde
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib import cm
 from matplotlib.ticker import LogLocator, ScalarFormatter
-from typing import Dict, List, Any
+from scipy.stats import gaussian_kde
+
 
 def draw_vertical_violin(ax, data, x_pos, y_base, color, width=0.1, min_val=0, max_val=10):
     """Draws a vertical violin plot for a given distribution."""
     if len(data) < 5: return
     
-    try:
-        kde = gaussian_kde(data)
-    except: return # Handle singular matrices
+    kde = gaussian_kde(data)
 
     grid = np.linspace(min_val, max_val, 100)
     density = kde(grid)
@@ -76,14 +76,16 @@ class PopulationAnalysis:
     """
     Streamlined population analysis and plotting class.
     """
-    DEFAULT_ALPHA_KEYS = ["A0.5", "A1.0", "A3.0", "A5.0"]
-    DEFAULT_COLORS = {"A5.0": "sandybrown", "A3.0": "palevioletred", 
-                      "A1.0": "blueviolet", "A0.5": "darkblue"}
-    DEFAULT_LABELS = {"A5.0": r"$\alpha_{\rm CE} = 5.0$", "A3.0": r"$\alpha_{\rm CE} = 3.0$",
-                      "A1.0": r"$\alpha_{\rm CE} = 1.0$", "A0.5": r"$\alpha_{\rm CE} = 0.5$"}
 
     def __init__(self, output_folder, images_folder="images", datafiles="datafiles", 
                  discard=10000, thin=15, base_fontsize=22):
+        
+        self.DEFAULT_ALPHA_KEYS = ["A0.5", "A1.0", "A3.0", "A5.0"]
+        self.DEFAULT_COLORS = {"A5.0": "sandybrown", "A3.0": "palevioletred", 
+                      "A1.0": "blueviolet", "A0.5": "darkblue"}
+        self.DEFAULT_LABELS = {"A5.0": r"$\alpha_{\rm CE} = 5.0$", "A3.0": r"$\alpha_{\rm CE} = 3.0$",
+                      "A1.0": r"$\alpha_{\rm CE} = 1.0$", "A0.5": r"$\alpha_{\rm CE} = 0.5$"}
+        
         self.output_folder = Path(output_folder)
         self.images_folder = Path(images_folder)
         self.datafiles_dir = Path(datafiles)
@@ -97,7 +99,7 @@ class PopulationAnalysis:
         self.evs_GPC3_yr_local  = load_json_dict(self.datafiles_dir / "evs_GPC3_yr_local.json")
         self.model_dic          = load_json_dict(self.datafiles_dir / "model_dic.json")
         
-        self.data: List[Dict[str, Any]] = []
+        self.data: list[dict[str, Any]] = []
 
     def run_preprocessing(self, quiet=False):
         """Loads f_j samples and rates for all found models."""
@@ -110,55 +112,54 @@ class PopulationAnalysis:
 
         for folder in found_folders:
             folder_name = folder.name
-            try:
-                # Extract identifiers (Assuming naming "ModelName_A#.#...")
-                alpha = next((k for k in self.DEFAULT_ALPHA_KEYS if k in folder_name), None)
-                if not alpha: continue
-                
-                # Basic string parsing to get model name
-                # Adjust this split logic if your naming convention varies
-                model_name = folder_name.split(f"_{alpha}")[0].replace("samples_", "")
-                
-                # Load Backend
-                h5_path = folder / "emcee.h5"
-                if not h5_path.exists(): continue
-                
-                reader = emcee.backends.HDFBackend(str(h5_path), read_only=True)
-                chain = reader.get_chain(discard=self.discard, thin=self.thin, flat=True)
-                
-                if chain.shape[0] == 0: continue
-                
-                # Get Rates
-                rate_loc = self.evs_GPC3_yr_local.get(alpha, {}).get(model_name, np.nan)
-                rate_tot = self.evs_yr.get(alpha, {}).get(model_name, np.nan)
 
-                if rate_loc < 1:
-                    mask    = chain[:, -1] >= 1
-                    chain   = chain[mask]
+            # Extract identifiers (Assuming naming "ModelName_A#.#...")
+            alpha = next((k for k in self.DEFAULT_ALPHA_KEYS if k in folder_name), None)
+            if not alpha: continue
+            
+            # Basic string parsing to get model name
+            # Adjust this split logic if your naming convention varies
+            model_name = folder_name.split(f"_{alpha}")[0].replace("samples_", "")
+            
+            # Load Backend
+            h5_path = folder / "emcee.h5"
+            if not h5_path.exists(): continue
+            
+            reader = emcee.backends.HDFBackend(str(h5_path), read_only=True)
+            chain = reader.get_chain(discard=self.discard, thin=self.thin, flat=True)
+            
+            if chain.shape[0] == 0: continue
+            
+            # Get Rates
+            rate_loc = self.evs_GPC3_yr_local.get(alpha, {}).get(model_name, np.nan)
+            rate_tot = self.evs_yr.get(alpha, {}).get(model_name, np.nan)
 
-                # Store Data
-                self.data.append({
-                    "model": model_name,
-                    "label": self.model_dic.get(model_name, model_name),
-                    "alpha": alpha,
-                    "rate": rate_loc,
-                    "total_rate": rate_tot,
-                    "fj_samples": chain[:, -1] # Assumes f_j is last parameter
-                })
+            if rate_loc < 1:
+                mask    = chain[:, -1] >= 1
+                chain   = chain[mask]
+
+            # Store Data
+            self.data.append({
+                "model": model_name,
+                "label": self.model_dic.get(model_name, model_name),
+                "alpha": alpha,
+                "rate": rate_loc,
+                "total_rate": rate_tot,
+                "fj_samples": chain[:, -1] # Assumes f_j is last parameter
+            })
                 
-            except Exception as e:
-                if not quiet: print(f"Skipping {folder_name}: {e}")
+            #if not quiet: print(f"Skipping {folder_name}: {e}")
 
         if not quiet: print(f"Loaded {len(self.data)} models successfully.")
 
     # Property Helpers
     @property
     def unique_models(self):
-        return sorted(list(set(d["model"] for d in self.data)))
+        return sorted({d["model"] for d in self.data})
     
     @property
     def unique_alphas(self):
-        return sorted(list(set(d["alpha"] for d in self.data)))
+        return sorted({d["alpha"] for d in self.data})
         
     def _save_plot(self, filename):
         plt.savefig(self.images_folder / f"{filename}.png", dpi=300, bbox_inches='tight')
@@ -193,8 +194,8 @@ class PopulationAnalysis:
             med_fj = np.median(d["fj_samples"])
             quantile = np.mean(d["fj_samples"] <= fj_threshold)
             
-            kw = dict(c=[c], marker=m, s=180, alpha=0.9, edgecolors='k', zorder=5)
-            
+            kw = {"c": [c], "marker": m, "s": 180, "alpha": 0.9, "edgecolors": 'k', "zorder": 5}
+
             # Top Row: Median fj
             if not np.isnan(d["rate"]):     ax_med_loc.scatter(d["rate"], med_fj, **kw)
             if not np.isnan(d["total_rate"]): ax_med_tot.scatter(d["total_rate"], med_fj, **kw)
@@ -326,7 +327,7 @@ class PopulationAnalysis:
         plt.show()
 
     def plot_sgrb_rate_posteriors(self, filename="sgrb_rate_posteriors"):
-        fig, ax = plt.subplots(figsize=(10, 7))
+        _, ax = plt.subplots(figsize=(10, 7))
         
         x_grid = np.logspace(0, 4, 500)
         max_pdf = 0
@@ -343,12 +344,11 @@ class PopulationAnalysis:
             
             sgrb_rate = d["rate"] * fj_samples
             color = cmap(norm(d["rate"]))
-            try:
-                kde         = gaussian_kde(np.log10(sgrb_rate), bw_method=0.2)
-                pdf         = kde(np.log10(x_grid))
-                ax.plot(x_grid, pdf, color=color, alpha=0.7, lw=2.5) # Simplified coloring
-                max_pdf = max(max_pdf, pdf.max())
-            except: continue
+
+            kde         = gaussian_kde(np.log10(sgrb_rate), bw_method=0.2)
+            pdf         = kde(np.log10(x_grid))
+            ax.plot(x_grid, pdf, color=color, alpha=0.7, lw=2.5) # Simplified coloring
+            max_pdf = max(max_pdf, pdf.max())
 
         self._add_gwtc4(ax)
         ax.set_xscale('log')
@@ -389,7 +389,7 @@ class PopulationAnalysis:
         # plot unbounded on the right
         plot_dataset(ax2, self.data, 'o')
         # add text
-        ax1.text(0.5, 0.96, "Bounded ($f_j \leq 1$)", transform=ax1.transAxes, fontsize=self.base_fontsize-2, ha='center', va='top')
+        ax1.text(0.5, 0.96, r"Bounded ($f_j \leq 1$)", transform=ax1.transAxes, fontsize=self.base_fontsize-2, ha='center', va='top')
         ax2.text(0.5, 0.96, "Unbounded", transform=ax2.transAxes, fontsize=self.base_fontsize-2, ha='center', va='top')
 
         ax1.set_ylim(0, f_max)
@@ -461,8 +461,7 @@ class PopulationAnalysis:
             if model_name in model_order and alpha in alphas:
                 fj_samples = d["fj_samples"]
                 median_fj  = np.median(fj_samples)
-                fj_5, fj_95 = np.percentile(fj_samples, [5, 95])
                 flag = median_fj < 1
-                table_pd.at[model_name, alpha] = flag# [{fj_5:.3f}, {fj_95:.3f}]"
+                table_pd.at[model_name, alpha] = flag
         return table_pd
         

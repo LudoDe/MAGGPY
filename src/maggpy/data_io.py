@@ -1,10 +1,14 @@
-import  numpy       as np
-import  pandas      as pd
-from    scipy       import interpolate
-from    typing      import Tuple, Callable, Dict
-from    .utils      import DEFAULT_LIMITS
+from collections.abc import Callable
 
-def get_Rf_Re(filename: str) -> Tuple[Callable, Callable, np.ndarray]:
+import numpy as np
+import pandas as pd
+from scipy import interpolate
+from pathlib import Path
+
+from .utils import DEFAULT_LIMITS
+
+
+def get_Rf_Re(filename: str) -> tuple[Callable, Callable, np.ndarray]:
     """
     Load F_max data from a file and return interpolators for f_fmax and E_Emax.
 
@@ -27,7 +31,7 @@ def get_Rf_Re(filename: str) -> Tuple[Callable, Callable, np.ndarray]:
 
     return R_F, R_E, theta_v_arr_f
 
-def get_alpha_n_alpha_e(file_n: str, file_e: str) -> Tuple[Callable, Callable, np.ndarray, np.ndarray]:
+def get_alpha_n_alpha_e(file_n: str, file_e: str) -> tuple[Callable, Callable, np.ndarray, np.ndarray]:
     """
     Load the alpha_n and alpha_e strucure functions data (see tutorial) from files and return their interpolators.
 
@@ -62,7 +66,7 @@ def catalogue_prep(datafiles, limits = DEFAULT_LIMITS):
     #prep catalogue with limits
     #print("Preparing catalogue with limits:", limits)
     
-    catalogue_data = datafiles / "burst_catalog.dat"
+    catalogue_data = Path(datafiles) / "burst_catalog.dat"
     df = pd.read_csv(catalogue_data)
 
     f_64_lim        = limits["F_LIM"]

@@ -1,16 +1,16 @@
 import os
-import emcee
 import pickle
 import platform
-import numpy as np
-
-from pathlib import Path
-from typing import Callable, List
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
+from pathlib import Path
+
+import emcee
+import numpy as np
 
 
-def _get_executor_kwargs(workers: int = None):
+def _get_executor_kwargs(workers: int | None = None):
     """Platform-aware kwargs for ProcessPoolExecutor."""
     n_cpu = max(1, os.cpu_count() - 1)
     if workers is not None:
@@ -28,11 +28,11 @@ def run_mcmc_parallel(
         initial_pos: np.ndarray,
         max_n: int,
         backend: emcee.backends.HDFBackend = None,
-        workers: int = None,
-        parallel: bool = True,
-        blobs_dtype: List = None,
-        moves: list = None,
-        progress: bool = True):
+        workers: int | None         = None,
+        parallel: bool              = True,
+        blobs_dtype: list | None    = None,
+        moves: list | None          = None,
+        progress: bool              = True):
     """
     Run MCMC sampling with optional multiprocessing and automatic fallback.
 
@@ -69,14 +69,11 @@ def run_mcmc_parallel(
     effective_steps = max_n
 
     if backend is not None and Path(backend.filename).exists():
-        try:
-            already_done = backend.iteration
-            if already_done > 0:
-                effective_steps = max_n - already_done
-                start_pos = None        # emcee reads last state from backend
-                print(f"Resuming from iteration {already_done}/{max_n}")
-        except Exception:
-            pass
+        already_done = backend.iteration
+        if already_done > 0:
+            effective_steps = max_n - already_done
+            start_pos = None        # emcee reads last state from backend
+            print(f"Resuming from iteration {already_done}/{max_n}")
 
     if effective_steps <= 0:
         print("MCMC sampling already completed.")

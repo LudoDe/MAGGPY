@@ -24,18 +24,15 @@ Parameter vector (7-dim):
 from __future__ import annotations
 
 import numpy as np
-from typing import Any, Dict, Optional
 
-from ..montecarlo import SimParams
 from ..top_hat.montecarlo import (
-    simplified_montecarlo,
     apply_detection_cuts,
-    score_func_cvm,
-    poiss_log,
     compute_luminosity_distance,
-    create_k_interpolator,
-    create_geometric_efficiency_lognormal_interpolator,
+    poiss_log,
+    score_func_cvm,
+    simplified_montecarlo,
 )
+
 #from .init import NSBHData
 
 
@@ -200,8 +197,8 @@ def generate_combined_population_tophat(
     k_interpolator,
     geom_eff_interp,
     n_events: int = N_MC_EVENTS,
-    seed: Optional[int] = None,
-) -> Optional[dict]:
+    seed: int | None = None,
+) -> dict | None:
     """
     Generate a combined BNS + NSBH synthetic GRB population for PPCs.
 
@@ -211,7 +208,7 @@ def generate_combined_population_tophat(
 
     Returns a dict with observable arrays plus ``origin`` (0=BNS, 1=NSBH).
     """
-    A_index, L_L0, L_mu_E, sigma_E, theta_c_med_bns, theta_c_med_nsbh, fj_bns = thetas
+    A_index, L_L0, L_mu_E, sigma_E, _, _, _ = thetas
     grb_thetas = [A_index, L_L0, L_mu_E, sigma_E]
 
     if seed is not None:

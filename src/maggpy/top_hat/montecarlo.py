@@ -2,13 +2,16 @@
 Top-Hat GRB Monte Carlo likelihood functions for MCMC inference.
 """
 
-import  numpy as np
-import emcee
 import multiprocessing
-from scipy.integrate    import quad
-from scipy.interpolate  import RectBivariateSpline
-from ..spectral_models  import broken_power_law
-from ..utils            import luminosity_gen
+
+import emcee
+import numpy as np
+from scipy.integrate import quad
+from scipy.interpolate import RectBivariateSpline
+
+from ..spectral_models import broken_power_law
+from ..utils import luminosity_gen
+
 ncpu = multiprocessing.cpu_count()
 
 # =============================================================================
@@ -55,7 +58,9 @@ def create_k_interpolator(E_p_range=(50, 10_000), z_range=(0, 14)):
 # Core Monte Carlo Functions
 # =============================================================================
 
-def montecarlo(thetas, n_events, bns_data, rng=np.random.default_rng(42)):
+DEFAULT_RNG = np.random.default_rng(42) #! TEST ORDER CAN AFFECT RNG SOMETIMES SEE IF ADDING if rng = None : Slows down in any way
+
+def montecarlo(thetas, n_events, bns_data, rng=DEFAULT_RNG):
     """
     Core Monte Carlo simulation for GRB observables.
     
