@@ -47,9 +47,6 @@ logfile.txt
 test_output/
 *fermi_catalogue*
 
+coverage.xml
 
-# Local working files
-test.ipynb
-
-# Keep tutorial PSD files
-!Tutorials/psds/*.txt
+personal/
