@@ -12,7 +12,10 @@ from nessai.flowsampler import FlowSampler
 from nessai.model import Model
 from scipy.special import logsumexp
 
-from .forward import BOUNDS, PARAMETERS, SCENARIOS, ForwardModel, population_grid
+from .forward import BOUNDS, PARAMETERS, SCENARIOS, EOS, FJ_BNS, GEOMETRIES, ForwardModel, population_grid
+
+
+BNS_ONLY_SCENARIOS = tuple((g, EOS[0], fj) for g in GEOMETRIES for fj in FJ_BNS)
 
 
 @dataclass(frozen=True)
@@ -25,27 +28,37 @@ class SamplingSettings:
 
 
 class JetModel(Model):
-    names = list(PARAMETERS)
-    bounds = dict(zip(names, (list(bounds) for bounds in BOUNDS)))
-
-    def __init__(self, forward, scenarios):
+    def __init__(self, forward, scenarios, include_nsbh):
         self.forward = forward
         self.scenarios = scenarios
+        self.include_nsbh = include_nsbh
+        inactive = () if include_nsbh else ("theta_nsbh", "log10_kappa")
+        self.columns = [i for i, name in enumerate(PARAMETERS) if name not in inactive]
+        self.names = [PARAMETERS[i] for i in self.columns]
+        self.bounds = {name: list(bounds) for name, bounds in zip(PARAMETERS, BOUNDS)
+                       if name in self.names}
+        self.log_volume = sum(np.log(hi - lo) for lo, hi in self.bounds.values())
 
     def log_prior(self, x):
-        volume = np.prod([hi - lo for lo, hi in BOUNDS])
-        return np.where(self.in_bounds(x), -np.log(volume), -np.inf)
+        return np.where(self.in_bounds(x), -self.log_volume, -np.inf)
+
+    def coordinates(self, x):
+        values = np.column_stack([x[name] for name in self.names])
+        theta = np.broadcast_to(np.mean(BOUNDS, axis=1), (len(values), len(PARAMETERS))).copy()
+        theta[:, self.columns] = values
+        return theta
 
     def log_likelihood(self, x):
-        values = np.column_stack([x[name] for name in self.names])
         log_norm = np.log(len(self.scenarios))
-        return np.array([logsumexp(self.forward.evaluate(row, self.scenarios)[0]) - log_norm
-                         for row in values])
+        return np.array([logsumexp(self.forward.evaluate(
+            row, self.scenarios, include_nsbh=self.include_nsbh)[0]) - log_norm
+            for row in self.coordinates(x)])
 
 
-def _sample(forward, scenarios, settings, seed, directory):
+def _sample(forward, scenarios, settings, seed, directory, include_nsbh):
+    model = JetModel(forward, scenarios, include_nsbh)
     sampler = FlowSampler(
-        JetModel(forward, scenarios), output=str(directory), seed=seed, nlive=settings.nlive,
+        model, output=str(directory), seed=seed, nlive=settings.nlive,
         stopping=settings.stopping, resume=False, checkpointing=False, plot=False,
         signal_handling=False, pytorch_threads=1, maximum_uninformed=3 * settings.nlive,
         training_config={"max_epochs": settings.epochs, "patience": 8, "batch_size": settings.nlive},
@@ -53,12 +66,11 @@ def _sample(forward, scenarios, settings, seed, directory):
     )
     sampler.run(plot=False, save=False)
     nested = sampler.nested_samples
-    theta = np.column_stack([nested[name] for name in PARAMETERS])
-    return theta, nested["logL"], sampler.ns.state.log_posterior_weights
+    return model.coordinates(nested), nested["logL"], sampler.ns.state.log_posterior_weights
 
 
-def _reweight(forward, scenarios, theta, log_like, log_weight):
-    evaluated = [forward.evaluate(row, scenarios) for row in theta]
+def _reweight(forward, scenarios, theta, log_like, log_weight, include_nsbh):
+    evaluated = [forward.evaluate(row, scenarios, include_nsbh=include_nsbh) for row in theta]
     target, eta, triggers = np.asarray(evaluated).transpose(1, 0, 2)
     raw = target + (log_weight - log_like)[:, None]
     weights = np.exp(raw - logsumexp(raw, axis=0))
@@ -79,7 +91,8 @@ def scenario_file(output, model, scenario):
     return Path(output) / f"{population}_A{alpha_ce:g}" / f"{geometry}_{eos}_fj{fj:g}.npz"
 
 
-def run_population(model, *, datafiles, output, settings=SamplingSettings(), scenarios=SCENARIOS):
+def run_population(model, *, datafiles, output, settings=SamplingSettings(), scenarios=SCENARIOS,
+                   include_nsbh=True):
     """Sample a likelihood mixture and recover each case by importance weighting.
 
     Cases with low effective sample size are sampled separately. Completed cases
@@ -94,23 +107,25 @@ def run_population(model, *, datafiles, output, settings=SamplingSettings(), sce
     folder.mkdir(parents=True, exist_ok=True)
     forward = ForwardModel(datafiles, *model)
     active = tuple(scenarios[i] for i in missing)
-    theta, ll, log_weights = _sample(forward, active, settings, settings.seed, folder / "mixture")
-    weights, eta, triggers = _reweight(forward, active, theta, ll, log_weights)
+    theta, ll, log_weights = _sample(forward, active, settings, settings.seed, folder / "mixture", include_nsbh)
+    weights, eta, triggers = _reweight(forward, active, theta, ll, log_weights, include_nsbh)
     for j, i in enumerate(missing):
         weight = weights[:, j]
         separate = len(active) > 1 and 1 / (weight @ weight) < settings.min_ess
         if separate:
             draws, ll, log_weights = _sample(forward, (scenarios[i],), settings, settings.seed + i + 1,
-                                             folder / paths[i].stem)
-            w, fraction, count = _reweight(forward, (scenarios[i],), draws, ll, log_weights)
+                                             folder / paths[i].stem, include_nsbh)
+            w, fraction, count = _reweight(forward, (scenarios[i],), draws, ll, log_weights, include_nsbh)
             _save_case(paths[i], draws, w[:, 0], fraction[:, 0], count[:, 0], separate=True)
         else:
             _save_case(paths[i], theta, weight, eta[:, j], triggers[:, j])
     return model
 
 
-def run_grid(models, *, datafiles, output, settings=SamplingSettings(), workers=1, scenarios=SCENARIOS):
-    run = partial(run_population, datafiles=datafiles, output=output, settings=settings, scenarios=scenarios)
+def run_grid(models, *, datafiles, output, settings=SamplingSettings(), workers=1, scenarios=SCENARIOS,
+                   include_nsbh=True):
+    run = partial(run_population, datafiles=datafiles, output=output, settings=settings,
+                  scenarios=scenarios, include_nsbh=include_nsbh)
     if workers == 1:
         for i, model in enumerate(models, 1):
             print(f"{i}/{len(models)} {run(model)}", flush=True)
@@ -130,10 +145,13 @@ def main():
     parser.add_argument("--epochs", type=int, default=40)
     parser.add_argument("--min-ess", type=float, default=100)
     parser.add_argument("--qcbse-only", action="store_true")
+    parser.add_argument("--bns-only", action="store_true")
     args = parser.parse_args()
     models = [("qcbse", 3.), ("qcbse", 5.)] if args.qcbse_only else population_grid(args.datafiles)
     settings = SamplingSettings(args.nlive, args.stopping, args.epochs, args.min_ess)
-    run_grid(models, datafiles=args.datafiles, output=args.output, settings=settings, workers=args.workers)
+    scenarios = BNS_ONLY_SCENARIOS if args.bns_only else SCENARIOS
+    run_grid(models, datafiles=args.datafiles, output=args.output, settings=settings,
+             workers=args.workers, scenarios=scenarios, include_nsbh=not args.bns_only)
 
 
 if __name__ == "__main__":

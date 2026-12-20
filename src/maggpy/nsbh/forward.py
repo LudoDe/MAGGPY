@@ -163,7 +163,7 @@ class ForwardModel:
         z, exposure, *self.response = _kernel(rates[0][0, 0], rates[0][0, -1], observations["trigger_years"])
         self.weights = np.array([np.interp(z, *rate) for rate in rates]) * exposure
 
-    def evaluate(self, theta, scenarios=SCENARIOS):
+    def evaluate(self, theta, scenarios=SCENARIOS, *, include_nsbh=True):
         """Return log likelihood, detected NSBH fraction and trigger count per scenario."""
         table = gammainc(1 - 1 / theta[4], 10. ** (theta[4] * LF_GRID))
         raw = _fold(theta, table, self.weights, *self.response)
@@ -173,7 +173,7 @@ class ForwardModel:
         bns_eff = np.array([beams[g][0] * fj for g, _, fj in scenarios])
         nsbh_eff = np.array([beams[g][1] for g, _, _ in scenarios])
         nsbh_raw = raw[[EOS.index(eos) + 1 for _, eos, _ in scenarios]]
-        nsbh_counts = nsbh_eff[:, None, None] * nsbh_raw
+        nsbh_counts = nsbh_eff[:, None, None] * nsbh_raw if include_nsbh else np.zeros_like(nsbh_raw)
         cells = bns_eff[:, None, None] * raw[0] + nsbh_counts
         total, spectra = cells[:, :, 0], cells[:, :, 1:]
         n_pred = total.sum(axis=1)
