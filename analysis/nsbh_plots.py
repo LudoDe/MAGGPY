@@ -109,7 +109,7 @@ def qcbse_distributions(root, geometry):
                     _line(fractions, series, weights, (0., 1.), color, EOS_LINE[eos])
                 for name, color in [("theta_bns", "black"), ("theta_nsbh", "#d62728")]:
                     _line(angles, theta[:, PARAMETERS.index(name)], weights, (1., 25.), color, EOS_LINE[eos])
-            fractions.set(yscale="log", ylim=(.05, None))
+            fractions.set_yscale("log")
             for ax in (fractions, angles):
                 ax.text(.5, .93, rf"$\alpha_{{\rm CE}}={model[1]:.1f},\ f_j^{{\rm BNS}}={fj:g}$",
                         transform=ax.transAxes, ha="center", va="top",
@@ -117,6 +117,10 @@ def qcbse_distributions(root, geometry):
             if row == 1:
                 fractions.set_xlabel("Population fraction")
                 angles.set_xlabel("Opening angle (deg)")
+    fraction_axes = axes[:, :2].ravel()
+    top = max(line.get_ydata().max() for ax in fraction_axes for line in ax.lines)
+    for ax in fraction_axes:
+        ax.set_ylim(.05, 1.2 * top)
     for row in axes:
         row[0].set_ylabel("Posterior density")
     handles = [
