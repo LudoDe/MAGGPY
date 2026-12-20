@@ -42,6 +42,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+nsbh-analysis = [
+    "nessai==0.15.2",
+    "numba>=0.60",
+    "matplotlib>=3.7,<4",
+    "corner>=2.2,<3",
+]
 plot = [
     "matplotlib>=3.7,<4",
     "corner>=2.2,<3",
