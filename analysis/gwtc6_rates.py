@@ -13,7 +13,7 @@ from scipy.stats import gaussian_kde
 RECORD = 'https://zenodo.org/records/25102420'
 FILES = {
     'Default CBC-6': 'FullpopSix_PLRedshift_Baseline_VarCut1_fullspectrum.h5',
-    'PixelPop': 'PixelPop_m1q_VarCut1_fullspectrum.h5',
+    'PixelPop': 'PixelPop_m1m2_MassCut_VarCut1_fullspectrum.h5',
 }
 # Lower endpoint, median and upper endpoint of the published 90% interval, Table 2.
 TABLE_2 = {
@@ -40,28 +40,29 @@ def _popsummary(path):
     return PopulationResult(fname=str(path))
 
 
-def _pixel_area(log_m1, q, m1_bounds, m2_bounds):
-    """Area in d ln(m1) dq per pixel that belongs to a Table 2 source class."""
-    nodes, weights = np.polynomial.legendre.leggauss(24)
-    x0 = np.clip(log_m1[:-1], *np.log(m1_bounds))
-    x1 = np.clip(log_m1[1:], *np.log(m1_bounds))
-    x = .5 * ((x1 - x0)[:, None] * nodes + (x1 + x0)[:, None])
-    minimum, maximum = np.asarray(m2_bounds)[:, None, None] * np.exp(-x)[None, :, :]
-    q_overlap = np.maximum(0, np.minimum(maximum[:, :, None], q[1:])
-                           - np.maximum(minimum[:, :, None], q[:-1]))
-    return .5 * (x1 - x0)[:, None] * np.einsum('ijk,j->ik', q_overlap, weights)
+def _pixel_area(log_m1, log_m2, m1_bounds, m2_bounds):
+    """Area of each clipped log-mass pixel on the ordered-mass side m2 <= m1."""
+    x = np.clip(log_m1, *np.log(m1_bounds))[:, None]
+    y = np.clip(log_m2, *np.log(m2_bounds))[None, :]
+    x_lo, x_hi = x[:-1], x[1:]
+    y_lo, y_hi = y[:, :-1], y[:, 1:]
+    start = np.maximum(x_lo, y_lo)
+    stop = np.maximum(start, np.minimum(x_hi, y_hi))
+    diagonal = (stop - start) * (.5 * (start + stop) - y_lo)
+    rectangle = np.maximum(0, x_hi - np.maximum(x_lo, y_hi)) * (y_hi - y_lo)
+    return diagonal + rectangle
 
 
 def _pixelpop_rates(result):
-    (log_m1, q), joint = result.get_rates_on_grids('joint_pixelpop_rate')
-    log_m1, q = np.unique(log_m1), np.unique(q)
-    joint = joint.reshape(-1, len(log_m1) - 1, len(q) - 1)
-    # The release stores absolute local rates per d ln(m1) dq. Match the
-    # integral of the released local log-primary-mass marginal as a unit check.
+    (log_m1, log_m2), joint = result.get_rates_on_grids('joint_pixelpop_rate')
+    log_m1, log_m2 = np.unique(log_m1), np.unique(log_m2)
+    joint = joint.reshape(-1, len(log_m1) - 1, len(log_m2) - 1)
+    # PopSummary's stored marginal includes full diagonal pixels. Table 2
+    # uses the physical m2 <= m1 area, applied below after this units check.
     _, marginal = result.get_rates_on_grids('log_mass_1')
-    total = np.einsum('sij,i,j->s', joint, np.diff(log_m1), np.diff(q))
+    total = np.einsum('sij,i,j->s', joint, np.diff(log_m1), np.diff(log_m2))
     np.testing.assert_allclose(total, marginal[:, 1:] @ np.diff(log_m1), rtol=.025)
-    areas = np.stack([_pixel_area(log_m1, q, limits, (1., 2.5))
+    areas = np.stack([_pixel_area(log_m1, log_m2, limits, (1., 2.5))
                       for limits in ((1., 2.5), (2.5, 200.))])
     return np.einsum('sij,aij->sa', joint, areas)
 
