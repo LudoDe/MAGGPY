@@ -75,42 +75,48 @@ def _default_rates(result, resolution):
     mass.xp = np
     params = pd.DataFrame(result.get_hyperparameter_samples(),
                           columns=result.get_metadata('hyperparameters'))
-    model = mass.BrokenPowerLawPlusPeaksSmoothedMassTripleRegionMassRatioDistribution(
-        mmin=1., mmax=params.mmax.max())
-    params = params[sorted(model.variable_names)]
-    m1_grid, differential_rate = result.get_rates_on_grids('mass_1')
-    local_total = trapezoid(differential_rate, x=np.ravel(m1_grid), axis=-1)
+    m1_grid, local_density = result.get_rates_on_grids('mass_1')
+    m1_grid = np.ravel(m1_grid)
+    log_grid = np.log(m1_grid)
+    ns_limit = 2.5
 
-    # Integrate the LVK mass model in (m1, q). Use a secondary-mass
-    # coordinate for quadrature and convert dm2 to dq with 1/m1.
+    # Every supported secondary below this primary-mass cut is a neutron star.
+    below = m1_grid < ns_limit
+    edge_rate = [np.interp(np.log(ns_limit), log_grid, row) for row in local_density]
+    bns = trapezoid(np.column_stack([local_density[:, below], edge_rate]),
+                    x=np.r_[m1_grid[below], ns_limit], axis=1)
+
+    # The CBC-6 mass ratio model excludes m1 > 60 with m2 < 3. Within
+    # support, integrate its smoothed conditional mass-ratio density on
+    # either side of the NS boundary and normalize before integrating m1.
     nodes, weights = np.polynomial.legendre.leggauss(resolution)
-    grids, measures = [], []
-    # Split the integral at the source-class boundary and LVK's m1=60
-    # selection-support edge for binaries with m2 below 3 solar masses.
-    for low, high in ((1., 2.5), (2.5, 60.), (60., 200.)):
-        log_lo, log_hi = np.log([low, high])
-        m1 = np.exp(.5 * ((log_hi - log_lo) * nodes + log_hi + log_lo))
-        m2_upper = np.minimum(2.5, m1)
-        m2 = 1. + .5 * (m2_upper - 1.) * (nodes[:, None] + 1.)
-        q = m2 / m1
-        measure = .25 * (log_hi - log_lo) * (m2_upper - 1.) * weights * weights[:, None]
-        grids.append({'mass_1': np.broadcast_to(m1, q.shape), 'mass_2': m2, 'mass_ratio': q})
-        measures.append(measure)
-    # LVK's model caches the mass-ratio normalization interpolant. Use
-    # one common grid so the cached coordinates match every evaluation.
-    grid = {key: np.concatenate([g[key] for g in grids], axis=1) for key in grids[0]}
-    measure = np.concatenate(measures, axis=1)
-    fractions = np.empty((len(params), 2))
+    lo, hi = np.log([ns_limit, 60.])
+    log_m1 = .5 * ((hi - lo) * nodes + lo + hi)
+    primary = np.exp(log_m1)[None, :]
+    dm1 = .5 * (hi - lo) * weights * primary.ravel()
+    primary_rates = [np.interp(log_m1, log_grid, row) for row in local_density]
+    smoothing = mass.BrokenPowerLawPlusPeaksSmoothedMassTripleRegionMassRatioDistribution.smoothing
+    nsbh = np.empty(len(params))
+    fields = ['beta_1', 'beta_2', 'beta_3', 'mlow_2', 'delta_m_2']
     with np.errstate(divide='ignore', invalid='ignore'):
-        for i, draw in enumerate(params.to_dict('records')):
-            density = model(grid, **draw) * measure
-            fractions[i] = density[:, :resolution].sum(), density[:, resolution:].sum()
-    if not np.isfinite(fractions).all() or (fractions < 0).any() or (fractions.sum(axis=1) > 1.01).any():
-        raise ValueError('CBC-6 mass integrals are outside the probability domain.')
-    return fractions * local_total[:, None]
+        for i, (beta1, beta2, beta3, floor, delta) in enumerate(params[fields].itertuples(index=False, name=None)):
+            probability = []
+            for low, high in ((floor, ns_limit), (ns_limit, primary)):
+                m2 = .5 * ((high - low) * nodes[:, None] + low + high)
+                q = m2 / primary
+                density = mass.triple_power_law_mass_ratio(primary, q, beta1, beta2, beta3, floor, ns_limit)
+                dq = .5 * (high - low) / primary
+                window = smoothing(primary * q, floor, primary, delta)
+                probability.append(np.sum(weights[:, None] * dq * density * window, axis=0))
+            ns_fraction = probability[0] / (probability[0] + probability[1])
+            nsbh[i] = np.sum(primary_rates[i] * ns_fraction * dm1)
+    rates = np.column_stack([bns, nsbh])
+    if not np.isfinite(rates).all() or (rates < 0).any():
+        raise ValueError('CBC-6 integration produced invalid local rates.')
+    return rates
 
 
-def extract_release(directory, resolution=192):
+def extract_release(directory, resolution=112):
     """Reconstruct aligned local rate pairs from the two released PopSummary files."""
     directory = Path(directory)
     frames = []
