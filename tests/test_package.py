@@ -10,15 +10,13 @@ import pytest
 
 # Modules that must import with only the core dependencies installed.
 #
-# Deliberately excluded, will be modifying a lot of the nsbh stuff and plotting stuff in the near future:
-# * maggpy.nsbh.montecarlo imports "..montecarlo", which does not exist, so the
-#   module is currently unimportable (see proposed/README.md, "Findings").
-# * maggpy.plotting_functions.* and maggpy.top_hat.plot need the optional
-#   "plot" extra; they are covered by the tutorial notebooks, not by this list.
+# The deterministic NSBH forward model and sampler use the "nsbh-analysis"
+# extra. The plotting modules use the "plot" extra.
 CORE_MODULES = [
     "maggpy._paths",
     "maggpy.data_io",
     "maggpy.nsbh.init",
+    "maggpy.nsbh.montecarlo",
     "maggpy.redshift",
     "maggpy.spectral_models",
     "maggpy.structured_jet.init",
