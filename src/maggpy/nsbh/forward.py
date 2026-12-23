@@ -163,23 +163,15 @@ class ForwardModel:
         z, exposure, *self.response = _kernel(rates[0][0, 0], rates[0][0, -1], observations["trigger_years"])
         self.weights = np.array([np.interp(z, *rate) for rate in rates]) * exposure
 
-    def evaluate(self, theta, scenarios=SCENARIOS, *, include_nsbh=True):
-        """Return log likelihood, detected NSBH fraction and trigger count per scenario."""
+    def unbeamed(self, theta):
+        """Expected flux and peak-energy cells before jet fractions and beaming."""
         table = gammainc(1 - 1 / theta[4], 10. ** (theta[4] * LF_GRID))
-        raw = _fold(theta, table, self.weights, *self.response)
-        angles = theta[2:4]
-        beams = {"midpoint": geometric_efficiency_flat_midpoint(angles),
-                 "lognormal": _lognormal_beaming(angles)}
-        bns_eff = np.array([beams[g][0] * fj for g, _, fj in scenarios])
-        nsbh_eff = np.array([beams[g][1] for g, _, _ in scenarios])
-        nsbh_raw = raw[[EOS.index(eos) + 1 for _, eos, _ in scenarios]]
-        nsbh_counts = nsbh_eff[:, None, None] * nsbh_raw if include_nsbh else np.zeros_like(nsbh_raw)
-        cells = bns_eff[:, None, None] * raw[0] + nsbh_counts
+        return _fold(theta, table, self.weights, *self.response)
+
+    def log_shape(self, cells):
+        """Conditional likelihood given the number detected, including missing peaks."""
         total, spectra = cells[:, :, 0], cells[:, :, 1:]
         n_pred = total.sum(axis=1)
-        eta = np.divide(nsbh_counts[:, :, 0].sum(axis=1), n_pred,
-                        out=np.full_like(n_pred, np.nan), where=n_pred > 0)
-
         valid = n_pred > 0
         norm = np.where(valid, n_pred, 1.)
         frac_in = np.clip(np.divide(spectra.sum(axis=2), total, out=np.zeros_like(total),
@@ -195,5 +187,24 @@ class ForwardModel:
         log_shape = (xlogy(self.observed_spectral, spectra / norm[:, None, None]).sum(axis=(1, 2))
                      + xlogy(self.observed_missing, total / norm[:, None]).sum(axis=1)
                      + log_recovery.sum(axis=1))
+        return np.where(valid, log_shape, -np.inf)
+
+    def evaluate(self, theta, scenarios=SCENARIOS, *, include_nsbh=True):
+        """Return log likelihood, detected NSBH fraction and trigger count per scenario."""
+        raw = self.unbeamed(theta)
+        angles = theta[2:4]
+        beams = {"midpoint": geometric_efficiency_flat_midpoint(angles),
+                 "lognormal": _lognormal_beaming(angles)}
+        bns_eff = np.array([beams[g][0] * fj for g, _, fj in scenarios])
+        nsbh_eff = np.array([beams[g][1] for g, _, _ in scenarios])
+        nsbh_raw = raw[[EOS.index(eos) + 1 for _, eos, _ in scenarios]]
+        nsbh_counts = nsbh_eff[:, None, None] * nsbh_raw if include_nsbh else np.zeros_like(nsbh_raw)
+        cells = bns_eff[:, None, None] * raw[0] + nsbh_counts
+        total = cells[:, :, 0]
+        n_pred = total.sum(axis=1)
+        eta = np.divide(nsbh_counts[:, :, 0].sum(axis=1), n_pred,
+                        out=np.full_like(n_pred, np.nan), where=n_pred > 0)
+
+        log_shape = self.log_shape(cells)
         log_rate = xlogy(self.n_triggers, n_pred) - n_pred - self.factorial
-        return np.where(valid, log_shape + log_rate, -np.inf), eta, n_pred
+        return log_shape + log_rate, eta, n_pred
