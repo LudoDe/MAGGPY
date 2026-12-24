@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, cleanupBranch]
+    branches: [main, cleanupBranch, population-sampler]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -51,6 +51,11 @@ jobs:
 
       - name: Install MAGGPY and test tools
         run: python -m pip install -e ".[dev]"
+      - name: Exercise the population sampler on CPU
+        if: matrix.python-version == '3.11'
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ".[inference]"
       - name: Run tests with coverage
         run: python -m pytest --cov=maggpy --cov-report=term-missing --cov-report=xml:coverage.xml
       - name: Add coverage to the run summary
