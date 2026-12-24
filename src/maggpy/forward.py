@@ -104,6 +104,8 @@ class GBM:
     def __init__(self, datafiles=None):
         observations = catalogue_prep(resolve_data_dir(datafiles))
         self.years = observations["trigger_years"]
+        self.pflux = observations["pflux"]
+        self.epeak = observations["epeak"]
         flux = observations["df_trig"]["FLUX_BATSE_64"].to_numpy()
         peak = observations["df_trig"]["PFLX_COMP_EPEAK"].to_numpy()
         has_peak = (PEAK_EDGES[0] < peak) & (peak < PEAK_EDGES[-1])

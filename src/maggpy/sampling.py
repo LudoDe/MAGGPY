@@ -104,61 +104,52 @@ class FitResult:
         i = np.random.default_rng(seed).choice(len(self.weights), p=self.weights)
         return self.samples.iloc[i].to_dict()
 
+    def _replicates(self, n, rng):
+        if n < 1:
+            raise ValueError("Request at least one replicate")
+        rows = rng.choice(len(self.weights), n, p=self.weights)
+        data = self.analysis.data
+        cdf = softmax(data.recovery(self.cells[rows]), axis=-1).cumsum(axis=-1)
+        idx = (cdf < rng.random((*cdf.shape[:2], 1))).sum(axis=-1)
+        return rows, data.q[np.minimum(idx, len(data.q) - 1)]
+
     def ppc(self, n=1000, seed=None):
         """Replicate flux, usable peak and total counts for the same GBM exposure."""
         rng = np.random.default_rng(seed)
-        cells = self.cells[rng.choice(len(self.weights), n, p=self.weights)]
-        data = self.analysis.data
-        cdf = softmax(data.recovery(cells), axis=-1).cumsum(axis=-1)
-        idx = (cdf < rng.random((*cdf.shape[:2], 1))).sum(axis=-1)
-        q = data.q[np.minimum(idx, len(data.q) - 1)]
+        rows, q = self._replicates(n, rng)
+        cells = self.cells[rows]
         means = q[:, :, None] * cells[:, :, 1:]
         joint = rng.poisson(means)
         missing = rng.poisson(np.maximum(cells[:, :, 0] - means.sum(axis=-1), 0))
         flux = joint.sum(axis=2) + missing
         return dict(pflux=flux, epeak=joint.sum(axis=1), total=flux.sum(axis=1), joint=joint)
 
-    def plot_ppc(self, n=1000, seed=None):
-        import matplotlib.pyplot as plt
+    def cdf_ppc(self, n=150, seed=None):
+        """Unbinned GBM replicas. Both CDFs use bursts with a recovered peak."""
         from .forward import FLUX_EDGES, PEAK_EDGES
+        from .prediction import Detector, Predict
 
-        data = self.analysis.data
-        draws = self.ppc(n, seed)
-        fig, axes = plt.subplots(1, 3, figsize=(11, 3.3), layout="constrained")
-        for ax, key, edges, obs, label in [
-            (
-                axes[0],
-                "pflux",
-                FLUX_EDGES,
-                data.observed_spectral.sum(axis=1) + data.observed_missing,
-                "Peak flux (ph cm⁻² s⁻¹)",
-            ),
-            (
-                axes[1],
-                "epeak",
-                PEAK_EDGES,
-                data.observed_spectral.sum(axis=0),
-                r"Observed $E_{\mathrm{peak}}$ (keV)",
-            ),
-        ]:
-            lo, mid, hi = np.quantile(draws[key], [0.05, 0.5, 0.95], axis=0)
-            x = np.arange(len(mid))
-            ax.bar(x, hi - lo, bottom=lo, color="#b7e0da", label="90% predictive")
-            ax.plot(x, mid, "_", ms=12, color="teal")
-            ax.plot(x, obs, "o", color="#983e15", ms=4, label="GBM")
-            ax.set(
-                xticks=np.arange(len(edges)) - 0.5,
-                xticklabels=[f"{v:.0f}" if np.isfinite(v) else "∞" for v in edges],
-                xlabel=label,
-                ylabel="Events",
-            )
-            ax.tick_params(axis="x", labelrotation=45)
-        axes[0].legend(frameon=False)
-        axes[2].hist(draws["total"], bins="auto", color="teal")
-        axes[2].axvline(data.n_triggers, color="#983e15", label=f"GBM ({data.n_triggers})")
-        axes[2].set(xlabel="Total triggers", ylabel="Replicates")
-        axes[2].legend(frameon=False)
-        return fig
+        rng = np.random.default_rng(seed)
+        rows, recovery = self._replicates(n, rng)
+        years = self.analysis.data.years
+        flux, peak, counts = [], [], []
+        for row, q in zip(rows, recovery):
+            sky = Predict(self.analysis, **self.samples.iloc[row].to_dict())
+            cat = sky.catalogue([Detector("GBM")], years=years, seed=int(rng.integers(2**63)))
+            f = cat.pflux_ph.to_numpy(float)
+            e = cat.epeak_keV.to_numpy(float)
+            index = np.searchsorted(FLUX_EDGES, f, side="right") - 1
+            keep = (e > PEAK_EDGES[0]) & (e < PEAK_EDGES[-1]) & (rng.random(len(f)) < q[index])
+            flux.append(f[keep])
+            peak.append(e[keep])
+            counts.append(len(f))
+        return dict(pflux=flux, epeak=peak, total=np.asarray(counts))
+
+    def plot_ppc(self, n=150, seed=None):
+        """Plot empirical CDFs and the full trigger count using the MAGGPY style."""
+        from .diagnostics import plot_ppc
+
+        return plot_ppc(self.analysis.data, self.cdf_ppc(n, seed))
 
 
 def fit_grid(analyses, *, nlive=400, stopping=0.2, seed=42, output=None):

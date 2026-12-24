@@ -89,9 +89,13 @@ path = "src/maggpy/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/maggpy"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"configurations/style.mplstyle" = "maggpy/style.mplstyle"
+
 [tool.hatch.build.targets.sdist]
 include = [
     "/src/maggpy",
+    "/configurations/style.mplstyle",
     "/tests",
     "/README.md",
     "/LICENSE",

@@ -107,6 +107,29 @@ def scenario_file(output, model, scenario):
     return Path(output) / f"{population}_A{alpha_ce:g}" / f"{geometry}_{eos}_fj{fj:g}.npz"
 
 
+def save_fit(fit, root, population, alpha_ce, eos="DD2"):
+    """Export a population-sampler result for NSBH_nessai_plots.ipynb."""
+    jets = fit.analysis.jets
+    bns = jets["bns"]
+    if isinstance(bns.fj, tuple) or any(jet.geometry != bns.geometry for jet in jets.values()):
+        raise ValueError("The plot grid requires a fixed BNS fraction and a common geometry")
+    if "nsbh" in jets and jets["nsbh"].fj != 1:
+        raise ValueError("The plot grid assumes fj_nsbh=1")
+    path = scenario_file(root, (population, alpha_ce), (bns.geometry, eos, bns.fj))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    params = fit.analysis.parameters
+    theta = np.column_stack(
+        [
+            fit.samples[k].to_numpy()
+            if k in fit.samples
+            else np.full(len(fit.weights), params.get(k, np.nan))
+            for k in PARAMETERS
+        ]
+    )
+    _save_case(path, theta, fit.weights, fit.eta, fit.mu)
+    return path
+
+
 def run_population(
     model, *, datafiles, output, settings=SamplingSettings(), scenarios=SCENARIOS, include_nsbh=True
 ):

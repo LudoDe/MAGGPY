@@ -114,7 +114,7 @@ def test_bolometric_flux():
     np.testing.assert_allclose(erg, 1e51 / (4 * np.pi * d**2))
 
 
-def test_grid_and_reweight(monkeypatch):
+def test_grid_and_reweight(monkeypatch, tmp_path):
     pytest.importorskip("nessai")
     pytest.importorskip("numba")
     m = MRD.madau(100)
@@ -137,3 +137,82 @@ def test_grid_and_reweight(monkeypatch):
     np.testing.assert_array_equal(rep["joint"].sum(axis=1), rep["epeak"])
     assert abs(rep["total"].mean() - first.weights @ first.mu) < 10
     assert first.log_poisson.shape == first.weights.shape
+
+    from maggpy.nsbh.nessai_analysis import save_fit
+
+    path = save_fit(first, tmp_path, "example", 1)
+    with np.load(path) as saved:
+        np.testing.assert_array_equal(saved["theta"][:, 2], first.samples.theta_bns)
+        np.testing.assert_allclose(saved["triggers"], first.mu)
+        assert not saved["eta"].any()
+
+    import matplotlib.pyplot as plt
+
+    cdf = first.cdf_ppc(n=4, seed=9)
+    for f, e, total in zip(cdf["pflux"], cdf["epeak"], cdf["total"]):
+        assert len(f) == len(e) <= total
+        assert np.all(f > 4) and np.all((e > 50) & (e < 10000))
+    fig = first.plot_ppc(n=4, seed=9)
+    for ax in fig.axes[:2]:
+        assert ax.get_xscale() == "log"
+        observed = ax.lines[-1].get_ydata()
+        assert len(observed) == 268 and observed[-1] == 1
+    plt.close(fig)
+
+
+def test_delay_equations():
+    from maggpy import PowerLawDelay, LogNormalDelay
+
+    power = PowerLawDelay(min_gyr=0.02, alpha=1.5)
+    assert power(0.01) == 0
+    assert power(0.04) / power(0.02) == pytest.approx(2**-1.5)
+    legacy = MRD.madau(80, delay_min_gyr=0.02, delay_index=-1.5)
+    np.testing.assert_allclose(MRD.madau(80, delay=power).rate, legacy.rate)
+    narrow = LogNormalDelay(median_gyr=0.3, sigma_ln=0.01)
+    assert narrow(0.3 * np.exp(0.01)) * np.exp(0.01) / narrow(0.3) == pytest.approx(np.exp(-0.5))
+    m = MRD.madau(80, delay=narrow)
+    assert m(0) == pytest.approx(80)
+    assert 0 < m(10) < m(2)
+    with pytest.raises(ValueError):
+        LogNormalDelay(0.1, 0)
+    with pytest.raises(ValueError):
+        MRD.madau(80, delay=power, delay_min_gyr=0.1)
+
+
+def test_user_delay():
+    from maggpy import LogNormalDelay
+
+    d = LogNormalDelay(median_gyr=0.5, sigma_ln=0.6)
+    custom = MRD.madau(80, delay=lambda t: 4 * d(t))
+    expected = MRD.madau(80, delay=d)
+    np.testing.assert_allclose(custom.rate, expected.rate, rtol=2e-4, atol=0.001)
+    with pytest.raises(ValueError):
+        MRD.madau(80, delay=lambda t: -1)
+    with pytest.raises(ValueError):
+        MRD.madau(80, delay=lambda t: 0)
+
+
+def test_raw_bands_and_beaming():
+    m = MRD([0, 0.1, 0.2], [100, 100, 100])
+    sky = Predict(Analysis(Jet(m, angle=30), **SPECTRUM))
+    bands = {"GBM": (50, 300), "Soft": (30, 150)}
+    raw = sky.raw(bands, seed=10)
+    assert (raw.groupby("event").size() == 2).all()
+    np.testing.assert_allclose(raw.epeak_rest_keV, raw.epeak_keV * (1 + raw.z))
+    for band, rows in raw.groupby("band"):
+        ph, erg = fluxes(
+            rows.z.to_numpy(), rows.epeak_keV.to_numpy(), rows.L_iso_erg_s.to_numpy(), bands[band]
+        )
+        np.testing.assert_allclose(rows.pflux_ph, ph, rtol=1e-7)
+        np.testing.assert_allclose(rows.pflux_erg, erg, rtol=1e-7)
+    detected = sky.catalogue([Detector("GBM", coverage=1)], seed=10)
+    np.testing.assert_array_equal(
+        detected.event, raw.event[(raw.band == "GBM") & (raw.pflux_ph > 4)]
+    )
+    intrinsic = sky.raw(bands, beamed=False, epeak=False, flux="ph/cm2/s", seed=10)
+    assert len(intrinsic) > len(raw)
+    assert not {"epeak_keV", "epeak_rest_keV", "pflux_erg"}.intersection(intrinsic)
+    other = Predict(Analysis(Jet(m, angle=1), **SPECTRUM))
+    pd.testing.assert_frame_equal(
+        intrinsic, other.raw(bands, beamed=False, epeak=False, flux="ph/cm2/s", seed=10)
+    )

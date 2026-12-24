@@ -167,6 +167,7 @@ class RateRegion:
     def __init__(self, draws, credible_mass=.95, grid_size=250, bandwidth=None):
         if not 0 < credible_mass < 1:
             raise ValueError('Credible mass must lie strictly between zero and one.')
+        self.credible_mass = credible_mass
         points = np.log(draws[RATES].to_numpy().T)
         self.kde = gaussian_kde(points, weights=draws.weight.to_numpy(), bw_method=bandwidth)
         pad = 5 * np.sqrt(np.diag(self.kde.covariance))

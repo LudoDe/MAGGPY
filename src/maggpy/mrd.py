@@ -5,7 +5,81 @@ from pathlib import Path
 
 import numpy as np
 from astropy.cosmology import Planck18
-from scipy.integrate import trapezoid
+from scipy.integrate import quad_vec, trapezoid
+
+
+@dataclass(frozen=True)
+class PowerLawDelay:
+    """Pracchia & Salafia (2026), Eq. 7. Density proportional to t**(-alpha)."""
+
+    min_gyr: float = 0.02
+    alpha: float = 1.0
+
+    def __post_init__(self):
+        if not 0 < self.min_gyr < np.inf or not np.isfinite(self.alpha):
+            raise ValueError("Require positive min_gyr and finite alpha")
+
+    def __call__(self, t):
+        t = np.asarray(t, dtype=float)
+        return np.where(t >= self.min_gyr, np.maximum(t, self.min_gyr) ** (-self.alpha), 0.0)
+
+
+@dataclass(frozen=True)
+class LogNormalDelay:
+    """Eq. 8. Median in Gyr and standard deviation of ln(t/Gyr)."""
+
+    median_gyr: float = 0.3
+    sigma_ln: float = 1.0
+
+    def __post_init__(self):
+        if not 0 < self.median_gyr < np.inf or not 0 < self.sigma_ln < np.inf:
+            raise ValueError("Require positive finite median_gyr and sigma_ln")
+
+    def __call__(self, t):
+        t = np.asarray(t, dtype=float)
+        safe = np.where(t > 0, t, 1.0)
+        x = np.log(safe / self.median_gyr) / self.sigma_ln
+        return np.where(
+            t > 0, np.exp(-0.5 * x * x) / (safe * self.sigma_ln * np.sqrt(2 * np.pi)), 0.0
+        )
+
+
+def _convolve(z, history, delay):
+    age = Planck18.age(z).value
+    formation_z = np.geomspace(1, 1e4, 4097) - 1
+    formation_age = Planck18.age(formation_z).value[::-1]
+    sfr = history(formation_z)[::-1]
+
+    def formation(time):
+        return np.interp(time, formation_age, sfr, left=0.0)
+
+    if isinstance(delay, (PowerLawDelay, LogNormalDelay)):
+        # Resolve even very narrow lognormals by integrating within ten log sigmas.
+        if isinstance(delay, PowerLawDelay):
+            lo, hi = np.log(delay.min_gyr), np.log(age)
+        else:
+            centre, width = np.log(delay.median_gyr), 10 * delay.sigma_ln
+            lo, hi = centre - width, np.minimum(np.log(age), centre + width)
+        nodes, weights = np.polynomial.legendre.leggauss(64)
+        half = np.maximum(0, hi - lo) / 2
+        t = np.exp(lo + half[:, None] * (1 + nodes))
+        rate = half * ((formation(age[:, None] - t) * delay(t) * t) @ weights)
+    else:
+
+        def integrand(t):
+            density = delay(t)
+            if not 0 <= density < np.inf:
+                raise ValueError("Delay density must be finite and nonnegative")
+            return density * formation(age - t)
+
+        rate, _, info = quad_vec(integrand, 0, age[0], epsrel=1e-5, full_output=True)
+        if not info.success:
+            raise ValueError("Delay convolution did not converge")
+    if not np.isfinite(rate[0]) or rate[0] <= 0:
+        raise ValueError(
+            "Delay distribution has no resolved support within the age of the Universe"
+        )
+    return rate
 
 
 @dataclass(frozen=True, eq=False)
@@ -66,9 +140,22 @@ class MRD:
 
     @classmethod
     def madau(
-        cls, local_rate, *, a=2.7, b=2.9, c=5.6, z_max=15.0, delay_min_gyr=None, delay_index=-1.0
+        cls,
+        local_rate,
+        *,
+        a=2.7,
+        b=2.9,
+        c=5.6,
+        z_max=15.0,
+        delay=None,
+        delay_min_gyr=None,
+        delay_index=None,
     ):
-        """Madau–Dickinson history, optionally convolved with p(delay) ∝ delay**delay_index."""
+        """Convolve a star formation history with an optional delay density per Gyr.
+
+        Use a delay model or a callable taking a scalar time in Gyr. The rate is
+        normalized once at z=0. For Madau & Fragos use a=2.6, b=3.2, c=6.2.
+        """
         if not 0 < b < np.inf or not 0 < z_max < np.inf:
             raise ValueError("b and z_max must be positive and finite")
         z = np.expm1(np.linspace(0, np.log1p(z_max), 1025))
@@ -78,19 +165,9 @@ class MRD:
         def history(x):
             return (1 + x) ** a / (1 + ((1 + x) / b) ** c)
 
-        rate = history(z)
-        if delay_min_gyr is not None:
-            age = Planck18.age(z).value
-            if not 0 < delay_min_gyr < age[0]:
-                raise ValueError("Minimum delay must be positive and below the age of the Universe")
-            # Integrate in log delay. Formation precedes the merger in cosmic time.
-            nodes, weights = np.polynomial.legendre.leggauss(64)
-            half = np.maximum(0, np.log(age / delay_min_gyr)) / 2
-            delay = delay_min_gyr * np.exp(half[:, None] * (1 + nodes))
-            formation_z = np.geomspace(1, 1e4, 4097) - 1
-            formation_age = Planck18.age(formation_z).value
-            sfr = np.interp(
-                age[:, None] - delay, formation_age[::-1], history(formation_z)[::-1], left=0.0
-            )
-            rate = half * ((sfr * delay ** (1 + delay_index)) @ weights)
+        if delay_min_gyr is not None or delay_index is not None:
+            if delay is not None or delay_min_gyr is None:
+                raise ValueError("Use delay or the legacy delay_min_gyr with optional delay_index")
+            delay = PowerLawDelay(delay_min_gyr, 1.0 if delay_index is None else -delay_index)
+        rate = history(z) if delay is None else _convolve(z, history, delay)
         return cls(z, local_rate * rate / rate[0])
