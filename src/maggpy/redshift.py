@@ -1,60 +1,19 @@
-# filepath:
 from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
-from astropy import units as u
-from astropy.cosmology import FlatLambdaCDM, Planck18
 from scipy.interpolate import interp1d
 from scipy.integrate import cumulative_trapezoid
 
-# using older numpy version so trapezoid is sometimes trapz make a quick check
-if not hasattr(np, "trapezoid"):
-    np.trapezoid = np.trapz
+from .mrd import MRD
+from .utils import DEFAULT_COSMOLOGY
 
 
-def get_redshift_quantities(
-    mrd_path: Path,
-) -> tuple[float, float, np.ndarray, np.ndarray]:
-    """
-    Load MRD (Merger Rate Density) data and compute redshift distribution.
-
-    Parameters:
-        mrd_path    : Path to the MRD data file
-
-    Returns:
-        total_rate  : Total merger rate per year (integrated over all z)
-        local_rate  : Local merger rate R_0 at z=0 in Gpc^-3 yr^-1
-        z_grid      : Redshift grid
-        P_z_density : P(z) density values
-    """
-
-    if not mrd_path.exists():
-        raise FileNotFoundError(f"MRD file not found: {mrd_path}")
-
-    # Load MRD data: z and R(z) in Gpc^-3 yr^-1
-    pd_mrd = pd.read_csv(mrd_path)  # header includes z and mrd in that order
-    z_mrd = pd_mrd.iloc[:, 0].values
-    mrd = pd_mrd.iloc[:, 1].values
-
-    # Get local rate
-    local_rate = mrd[0]
-
-    # Compute cosmological quantities
-    cosmology = FlatLambdaCDM(H0=Planck18.H0, Om0=Planck18.Om0)
-    dVc_dz = cosmology.differential_comoving_volume(z_mrd).to(u.Gpc**3 / u.sr).value * 4 * np.pi
-
-    # dN/dz = R(z) * dV_c/dz / (1+z)  [the (1+z) accounts for time dilation]
-    dN_dz = mrd * dVc_dz / (1 + z_mrd)
-
-    # Total rate: integrate dN/dz over z
-    total_rate = float(np.trapezoid(dN_dz, z_mrd))
-
-    # Probability density P(z) = dN/dz / total_rate
-    P_z_density = dN_dz / total_rate
-
-    return total_rate, local_rate, z_mrd, P_z_density
+def get_redshift_quantities(mrd_path: Path) -> tuple[float, float, np.ndarray, np.ndarray]:
+    """Return all-sky rate, first tabulated rate, redshift grid and observer-frame density."""
+    curve = MRD.from_file(mrd_path)
+    total, density = curve.distribution(DEFAULT_COSMOLOGY)
+    return total, curve.rate[0], curve.z, density
 
 
 def sample_from_mrd(

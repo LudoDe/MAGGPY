@@ -1,9 +1,3 @@
-"""
-init.py - Initialization Module
-
-This module contains all the functions needed to initialize the Monte Carlo simulation.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
@@ -11,11 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
-from astropy import units as u
-from astropy.cosmology import Planck18
+
 
 from ..data_io import catalogue_prep
+from ..mrd import MRD
 from ..redshift import sample_from_mrd
 from ..utils import compute_luminosity_distance
 from .montecarlo import create_k_interpolator
@@ -52,30 +45,9 @@ def load_population(
 ) -> PopulationData:
     """Load one exported MRD curve and construct its observer-frame P(z)."""
 
-    if not mrd_path.is_file():
-        raise FileNotFoundError(f"MRD file not found for : {mrd_path}")
-
-    frame = pd.read_csv(mrd_path)
-    # first col is redshift, second col is MRD in Gpc^-3 yr^-1
-    z_grid = frame.iloc[:, 0].to_numpy(float)
-    mrd_density = frame.iloc[:, 1].to_numpy(float)
-
-    if np.any(np.diff(z_grid) <= 0):
-        raise ValueError(f"MRD redshifts are not strictly increasing: {mrd_path}")
-
-    # Full-sky differential comoving volume in Gpc^3 per unit redshift.
-    dVc_dz = Planck18.differential_comoving_volume(z_grid).to_value(u.Gpc**3 / u.sr) * 4.0 * np.pi
-
-    # Observer-frame rate:
-    # dN/dz = R(z) [dVc/dz] / (1 + z)
-    dN_dz = mrd_density * dVc_dz / (1.0 + z_grid)
-
-    total_rate = float(np.trapezoid(dN_dz, z_grid))
-
-    if not np.isfinite(total_rate) or total_rate <= 0:
-        raise ValueError(f"Integrated merger rate is invalid for {mrd_path}: {total_rate}")
-
-    P_z_density = dN_dz / total_rate
+    curve = MRD.from_file(mrd_path)
+    z_grid, mrd_density = curve.z, curve.rate
+    total_rate, P_z_density = curve.distribution()
 
     z_arr = sample_from_mrd(
         z_grid,

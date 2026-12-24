@@ -42,6 +42,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+inference = ["nessai==0.15.2", "numba>=0.60", "matplotlib>=3.7,<4"]
 nsbh-analysis = [
     "nessai==0.15.2",
     "numba>=0.60",
