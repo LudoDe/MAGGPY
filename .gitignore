@@ -52,6 +52,7 @@ coverage.xml
 personal/
 
 # Local GWTC-6 posterior archives and regenerated figures
-/nsbh_gwtc6_results/
+/nsbh_gwtc6_results/*
+!/nsbh_gwtc6_results/gwtc6_rate_draws.csv
 
 uv.lock
