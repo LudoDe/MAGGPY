@@ -96,19 +96,25 @@ Each event is evaluated in every band without threshold or coverage cuts. The de
 
 ## NSBH analysis
 
-Install with `python -m pip install -e ".[nsbh-analysis,notebooks]"` in the checkout. Use the same `GEOMETRY` and `RUN` in each notebook.
+Install with `python -m pip install -e ".[nsbh-analysis,notebooks]"` in the checkout. The GWTC-6.0 draws are included. Keep the same `GEOMETRY` and `RUN` in the three notebooks.
 
-1. [Run NESSAI](analysis/NSBH_nessai_runs.ipynb) with `GEOMETRY = "midpoint"`, `"lognormal"` or `"fixed"`. Use `RUN = "pilot"` for a short QCBSE check, `"grid"` for all 64 MRDs or `"compatible"` for the GW-selected subset.
-2. [Plot the posteriors](analysis/NSBH_nessai_plots.ipynb) for DD2 and SFHo. The notebook saves figures and CSVs under `nsbh_gwtc6_results/runs/<RUN>/<GEOMETRY>/figures/`.
-3. [Scan μ versus cap](analysis/NSBH_mu_vs_cap.ipynb) from 25° to 15°. The scan truncates the saved weighted posterior on both fitted angles in joint cases. It reports the first crossing of the observed count band, subsequent returns and the first cut with insufficient samples. The ESS threshold defaults to 30. Treat a low-ESS cut as a reason to refit.
+1. [Run NESSAI](analysis/NSBH_nessai_runs.ipynb) with `RUN = "compatible"` for the 20 GW-selected populations. The default midpoint run uses 320 live points and `stopping=0.1`. The last cell fits only the other 44 populations for Figure 2, using the settings saved in the compatible run. Skip this cell if you only need the selected sample.
+2. [Make the paper figures](analysis/NSBH_nessai_plots.ipynb). The local-rate plane uses all 64 MRDs and fits an 88 mm column. The remaining figures use 180 mm. Figure 2 requires joint fits for all 64 populations and is skipped until these are available. The angle comparison uses only compatible models. Set `GREY_ERRORS` for lighter error bars, `SHOW_ERRORS` for visibility and `SHOW_QCBSE_INTERVALS` for QCBSE intervals.
+3. [Scan μ versus cap](analysis/NSBH_mu_vs_cap.ipynb). The default example is QCBSE with $\alpha_{\rm CE}=5$. Change `EXAMPLE` to select another fitted population. Figures 5 and 6 use the same draws across a grid of 151 caps from 25° to 10° and 46 BNS jet fractions from 0.1 to 1. Set `FRACTIONS` to change the map. The original population-wide truncation check remains available with `CHECK_GRID`.
 
-Each population gives three BNS-only cases and six joint cases. The full grid produces **576 posteriors per geometry**. BNS jet fractions are 0.1, 0.5 and 1. NSBH uses the EOS-specific uniform-spin MRD and a jet fraction of 1. Each fitted angle has a uniform 1–25° prior. Each group of three fractions shares a NESSAI run via `fit_grid`. A case below the ESS threshold gets an independent fit. Rerunning skips completed files. Keep the same input data when resuming.
+For a short run choose `"pilot"`. For BNS-only and joint fits for all 64 populations choose `"grid"`. Each population has three BNS-only cases and six joint cases. BNS jet fractions are 0.1, 0.5 and 1. NSBH uses the DD2 or SFHo uniform-spin MRD and a jet fraction of 1. Each fitted angle has a uniform 1–25° prior. Each group of three fractions shares a NESSAI run via `fit_grid`. A case below the ESS threshold gets an independent fit. Rerunning skips completed files. Keep the same input data when resuming.
 
-For historical fits set `RUN = "archive"` in steps 2 and 3. This reads `nsbh_gwtc6_results/posteriors/{bns,joint}_{320,base}/`, preferring refinements. Fresh runs never fall back to the archive. The current forward model integrates a finer energy grid in the tails and samples each EOS separately.
+Results go to `nsbh_gwtc6_results/runs/<RUN>/<GEOMETRY>/`. The complementary joint fits go to `runs/remaining/<GEOMETRY>/`. For historical fits set `RUN = "archive"` in steps 2 and 3. This reads `nsbh_gwtc6_results/posteriors/{bns,joint}_{320,base}/`, preferring refinements except for the two-EOS corners. Fresh runs never fall back to the archive.
+
+### Count tension
+
+The saved fits initialize a Gaussian mixture over the spectral parameters, log effective BNS beaming fraction and, for joint fits, NSBH angle. Pilot draws cover smaller caps. Each fresh draw is folded once using the current GBM likelihood. For each BNS jet fraction the scan inverts the beaming relation, applies the Jacobian for a uniform angle prior and restricts both fitted angles to the cap. The lower bound stays at 1°. For midpoint geometry the cap limits the midpoint of the ±6° distribution.
+
+The plotted count is the weighted posterior mean of $\mu$. The signed statistic is $T=(N-\mathrm{E}[\mu])/\sqrt{N+\mathrm{Var}(\mu)}$. Positive values mean too few expected triggers. This is a descriptive check since the same catalogue enters the fit. Weak cells get a second importance pass. The notebook leaves gaps and grey cells below the ESS threshold (default 30). Inspect the CSVs and check sensitivity to the seed and sample size before interpreting boundaries.
 
 ### GWTC-6.0 rates
 
-The plots and compatible-only run need `nsbh_gwtc6_results/gwtc6_rate_draws.csv`. Use the saved file or reconstruct it from the [LVK release](https://zenodo.org/records/25102420) in an isolated environment from the repository root.
+The analysis reads `nsbh_gwtc6_results/gwtc6_rate_draws.csv` directly. Only to regenerate the file, use the [LVK release](https://zenodo.org/records/25102420) in an isolated environment from the repository root.
 
 ```bash
 uv run --no-project --python 3.12 --with 'numpy>=2' --with pandas --with scipy \

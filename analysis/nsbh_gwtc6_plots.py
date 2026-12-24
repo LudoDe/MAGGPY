@@ -8,11 +8,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
+from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator
 from scipy.ndimage import gaussian_filter1d
 from scipy.special import xlogy
 
 from nsbh_grid import ANGLE, EOS, FJ_BNS, PARAMETERS, scenario_file
 
+COLUMN, PAGE = 88/25.4, 180/25.4
 QCBSE = (("qcbse", 3.), ("qcbse", 5.))
 ALPHA_COLORS = {0.5: "#1d438c", 1.: "#8052ae", 3.: "#c45877", 5.: "#dd8736"}
 MODEL_MARKERS = dict(zip(
@@ -23,13 +25,13 @@ MODEL_MARKERS = dict(zip(
 
 ANGLES = ("theta_bns", "theta_nsbh")
 LABELS = {
-    "theta_bns": r"$\theta_{\rm BNS}$ (deg)",
-    "theta_nsbh": r"$\theta_{\rm NSBH}$ (deg)",
+    "theta_bns": r"$\theta_{\rm BNS}$ [deg]",
+    "theta_nsbh": r"$\theta_{\rm NSBH}$ [deg]",
     "eta": r"$\eta_{\rm NSBH}^{\rm det}$",
     "ratio": r"$R_{\rm BNS}(0)/R_{\rm NSBH}(0)$",
-    "rate_bns": r"$R_{\rm BNS}(0)$ (Gpc$^{-3}$ yr$^{-1}$)",
-    "rate_nsbh": r"$R_{\rm NSBH}(0)$ (Gpc$^{-3}$ yr$^{-1}$)",
-    "triggers": r"$\mu$ (expected detected bursts)",
+    "rate_bns": r"$R_{\rm BNS}(0)$ [Gpc$^{-3}$ yr$^{-1}$]",
+    "rate_nsbh": r"$R_{\rm NSBH}(0)$ [Gpc$^{-3}$ yr$^{-1}$]",
+    "triggers": r"$\mu$",
 }
 RATE_FIELDS = ("ratio", "rate_bns", "rate_nsbh")
 
@@ -41,6 +43,11 @@ def configure_style(repo):
         for name in ("type1cm.sty", "type1ec.sty")
     )
     plt.rcParams.update({
+        "axes.grid": False, "savefig.bbox": None, "legend.frameon": False,
+        "axes.linewidth": .8, "xtick.major.width": .8, "ytick.major.width": .8,
+        "xtick.minor.width": .6, "ytick.minor.width": .6,
+        "xtick.major.size": 3.5, "ytick.major.size": 3.5,
+        "xtick.minor.size": 2, "ytick.minor.size": 2,
         "font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9,
         "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 7.5,
         "figure.titlesize": 9, "text.usetex": bool(tex_fonts),
@@ -48,26 +55,26 @@ def configure_style(repo):
     })
 
 
-def _legend(fig, handles):
-    fig.legend(handles=handles, loc="outside upper center", ncols=(len(handles) + 1) // 2,
-               frameon=True, handlelength=1.15, columnspacing=.7,
+def _legend(fig, handles, ncols=None):
+    fig.legend(handles=handles, loc="outside upper center", ncols=ncols or (len(handles) + 1) // 2,
+               frameon=False, handlelength=1.55, columnspacing=.7,
                handletextpad=.3, borderpad=.35, labelspacing=.28)
 
 
 def _population_handles(data):
     return [
-        *(Line2D([], [], color=color, marker="o", linestyle="none", label=rf"$\alpha={a:g}$")
+        *(Line2D([], [], color=color, marker="o", ms=4, linestyle="none", label=rf"$\alpha={a:g}$")
           for a, color in ALPHA_COLORS.items() if a in data.alpha_ce.unique()),
-        *(Line2D([], [], color=".2", marker=MODEL_MARKERS[model], linestyle="none", label=model)
+        *(Line2D([], [], color=".2", marker=MODEL_MARKERS[model], ms=4, linestyle="none", label=model)
           for model in sorted(data.model.unique())),
     ]
 
 
 def _line(ax, values, weights, limits, color, ls):
-    bins = np.linspace(*limits, 101)
+    bins = np.linspace(*limits, 61)
     histogram = np.histogram(values, bins=bins, weights=weights, density=True)[0]
     density = gaussian_filter1d(histogram, sigma=1.6, mode="reflect")
-    ax.plot((bins[1:] + bins[:-1]) / 2, density, color=color, ls=ls, lw=1.55)
+    ax.plot((bins[1:] + bins[:-1]) / 2, density, color=color, ls=ls, lw=1.25)
     ax.set_xlim(*limits)
 
 
@@ -137,7 +144,7 @@ def angle_widths(joint, bns):
     return pd.DataFrame(rows)
 
 
-def _panel(ax, data, x, y, intervals, fade=.20):
+def _panel(ax, data, x, y, intervals, fade=.20, grey_errors=False):
     for row in data.sort_values("compatible").itertuples(index=False):
         x_value, y_value = getattr(row, x), getattr(row, y)
         errors = []
@@ -148,20 +155,22 @@ def _panel(ax, data, x, y, intervals, fade=.20):
             else:
                 errors.append(None)
         opacity = 1 if pd.isna(row.compatible) or row.compatible else fade
-        ax.errorbar(x_value, y_value, xerr=errors[0], yerr=errors[1],
-                    fmt=MODEL_MARKERS[row.model], ms=3.6, elinewidth=.65, capsize=1.2,
-                    color=ALPHA_COLORS[row.alpha_ce], alpha=opacity)
+        color = ALPHA_COLORS[row.alpha_ce]
+        if any(e is not None for e in errors):
+            ax.errorbar(x_value, y_value, xerr=errors[0], yerr=errors[1], fmt="none",
+                        ecolor=".4" if grey_errors else color, alpha=.30 if grey_errors else 1.,
+                        elinewidth=.65, capsize=1.2, capthick=.65, zorder=1)
+        ax.plot(x_value, y_value, marker=MODEL_MARKERS[row.model], ms=3.6,
+                linestyle="none", color=color, alpha=opacity, zorder=2)
     if x in RATE_FIELDS:
         ax.set_xscale("log")
     if x.startswith("theta_bns") or x == "theta_nsbh":
         ax.set_xlim(0, 26)
     if y in ANGLES:
         ax.set_ylim(0, 26)
-    if y == "eta":
-        ax.set_ylim(-.026, 1.026)
 
 
-def _figure(data, columns, intervals, fade=.20, diagonal=False, observed=None):
+def _figure(data, columns, intervals, fade=.20, observed=None):
     """One row per jet fraction and one column per pair of variables."""
     fig, axes = plt.subplots(3, len(columns), figsize=(7.1, 6.05), layout="constrained",
                              sharex="col", sharey=True, squeeze=False)
@@ -169,12 +178,9 @@ def _figure(data, columns, intervals, fade=.20, diagonal=False, observed=None):
         for i, fj in enumerate(FJ_BNS):
             ax = axes[i, j]
             _panel(ax, table[table.fj_bns.eq(fj)], x, y, intervals, fade=fade)
-            if diagonal:
-                ax.plot([0, 26], [0, 26], color=".5", lw=.7, ls="--", zorder=0)
             if observed is not None:
                 ax.axhline(observed, color=".45", lw=.75, ls="--", zorder=0)
-            ax.text(.97, .94, rf"$f_j^{{\rm BNS}}={fj:g}$", transform=ax.transAxes,
-                    va="top", ha="right", bbox={"facecolor": "white", "edgecolor": "none", "pad": 1})
+            ax.text(.04, .94, rf"$f_j^{{\rm BNS}}={fj:g}$", transform=ax.transAxes, va="top")
         axes[-1, j].set_xlabel(xlabel)
         axes[0, j].set_title(title)
     fig.supylabel(LABELS[columns[0][2]])
@@ -182,9 +188,30 @@ def _figure(data, columns, intervals, fade=.20, diagonal=False, observed=None):
     return fig
 
 
-def eta_rates(joint, intervals=True, fade=.20):
-    return _figure(joint, [(joint, x, "eta", LABELS[x], "") for x in RATE_FIELDS],
-                   intervals, fade=fade)
+def _eos_panels(tables, x, y, xlabel, ylabel, *, intervals=False, grey_errors=False, fade=.2):
+    fig, axes = plt.subplots(2, 3, figsize=(PAGE, 4.65), layout="constrained",
+                             sharex=True, sharey=True)
+    for row, eos in zip(axes, EOS):
+        data = tables[eos]
+        for ax, fj in zip(row, FJ_BNS):
+            part = data[data.fj_bns.eq(fj)]
+            _panel(ax, part, x, y, intervals, fade, grey_errors)
+            if y == "eta":
+                ax.set_yscale("log")
+            else:
+                ax.plot([0, 26], [0, 26], color=".5", lw=.75, ls="--", zorder=0)
+        row[0].set_ylabel(eos)
+    for ax, fj in zip(axes[0], FJ_BNS):
+        ax.set_title(rf"$f_j^{{\rm BNS}}={fj:g}$")
+    fig.supxlabel(xlabel, fontsize=9)
+    fig.supylabel(ylabel, fontsize=9)
+    _legend(fig, _population_handles(tables[EOS[0]]))
+    return fig
+
+
+def eta_rates(joint, fade=.20):
+    """Both EOS, all populations, posterior medians only."""
+    return _eos_panels(joint, "ratio", "eta", LABELS["ratio"], LABELS["eta"], fade=fade)
 
 
 def eta_angles(joint, intervals=True, fade=.20):
@@ -196,16 +223,16 @@ def angle_pairs(joint, intervals=True):
     return _figure(data, [(data, "theta_bns", "theta_nsbh", LABELS["theta_bns"], "")], intervals)
 
 
-def angle_shift(joint, bns, intervals=True):
+def angle_shift(joint, bns, intervals=True, grey_errors=True):
     keys = ["population", "alpha_ce", "fj_bns"]
     fields = ["theta_bns", "theta_bns_lo", "theta_bns_hi"]
-    data = joint[joint.compatible].merge(
-        bns[keys + fields].rename(columns={s: s.replace("theta_bns", "theta_bns_only") for s in fields}),
-        on=keys, validate="one_to_one")
-    fig = _figure(data, [(data, "theta_bns_only", "theta_bns", LABELS["theta_bns"] + ", BNS only", "")],
-                  intervals, diagonal=True)
-    fig.supylabel(LABELS["theta_bns"] + ", BNS + NSBH")
-    return fig
+    baseline = bns[keys + fields].rename(columns={s: s.replace("theta_bns", "theta_bns_only")
+                                                 for s in fields})
+    tables = {eos: sample[sample.compatible].merge(baseline, on=keys, validate="one_to_one")
+              for eos, sample in joint.items()}
+    return _eos_panels(tables, "theta_bns_only", "theta_bns", LABELS["theta_bns"] + ", BNS only",
+                       LABELS["theta_bns"] + ", BNS + NSBH", intervals=intervals,
+                       grey_errors=grey_errors)
 
 
 def trigger_check(joint, bns, observed, intervals=True):
@@ -216,50 +243,54 @@ def trigger_check(joint, bns, observed, intervals=True):
 
 
 def rate_plane(region, membership, fade=.20):
-    fig, ax = plt.subplots(figsize=(7.1, 4.1), layout="constrained")
+    fig, ax = plt.subplots(figsize=(COLUMN, 3.9), layout="constrained")
     ax.contour(region.rate_nsbh, region.rate_bns, region.density,
-               levels=[region.level], colors=".2", linewidths=1.)
+               levels=[region.level], colors=".2", linewidths=.9)
     _panel(ax, membership, "rate_nsbh", "rate_bns", False, fade=fade)
-    ax.set(yscale="log", xlabel=LABELS["rate_nsbh"], ylabel=LABELS["rate_bns"])
-    handles = _population_handles(membership) + [Line2D([], [], color=".2", label=f"GWTC-6.0")]
-    _legend(fig, handles)
+    ax.set(yscale="log", xlabel=LABELS["rate_nsbh"], ylabel=LABELS["rate_bns"],
+           xlim=(.65, 600), ylim=(.06, 500))
+    for axis, ticks in [(ax.xaxis, [1, 10, 100, 500]), (ax.yaxis, [.1, 1, 10, 100])]:
+        axis.set_major_locator(FixedLocator(ticks))
+        axis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
+        axis.set_minor_locator(LogLocator(subs=np.arange(2, 10)))
+        axis.set_minor_formatter(plt.NullFormatter())
+    _legend(fig, _population_handles(membership), ncols=4)
+    ax.legend(handles=[Line2D([], [], color=".2", lw=.9, label="GWTC-6.0")], loc="lower left")
     return fig
 
 
-def qcbse_focus(joint, roots, geometry, eos, intervals=True, compatible_only=True):
-    """Weighted angle and fraction densities for the compatible QCBSE cases."""
-    data = joint[joint.compatible] if compatible_only else joint
-    models = [key for key in QCBSE if (data.population.eq(key[0]) & data.alpha_ce.eq(key[1])).any()]
-    if not models:
+def qcbse_focus(models, roots, geometry, intervals=False):
+    """Color identifies the merger channel, line style identifies the EOS."""
+    keys = [k for k in QCBSE if (models.population.eq(k[0]) & models.alpha_ce.eq(k[1])).any()]
+    if not keys:
         return None
-    fig, axes = plt.subplots(len(models), 4, figsize=(7.1, 1.8 * len(models) + .55),
-                             layout="constrained", squeeze=False)
+    fig, axes = plt.subplots(len(keys), 4, figsize=(PAGE, 1.75 * len(keys) + .65),
+                             layout="constrained", squeeze=False, sharex="col")
     colors = ("black", "#d62728")
-    for i, model in enumerate(models):
+    for row, model in zip(axes, keys):
+        row[0].set_ylabel(rf"$\alpha_{{\rm CE}}={model[1]:g}$")
         for j, fj in enumerate((.1, 1.)):
-            fit = posterior(roots, model, (geometry, eos, fj))
-            fraction_ax, angle_ax = axes[i, j], axes[i, j + 2]
-            for k, color in enumerate(colors):
-                eta = (1 - fit["eta"], fit["eta"])[k]
-                theta = fit["theta"][:, PARAMETERS.index(ANGLES[k])]
-                for ax, values, limits in ((fraction_ax, eta, (0., 1.)), (angle_ax, theta, (1., 25.))):
-                    _line(ax, values, fit["weights"], limits, color, "-")
-                    if intervals:
-                        lo, median, hi = _interval(values, fit["weights"])
-                        y = .07 + .075 * k
-                        ax.plot([lo, hi], [y, y], transform=ax.get_xaxis_transform(), color=color, lw=1.5)
-                        ax.plot(median, y, transform=ax.get_xaxis_transform(), color=color, marker="|", ms=5,
-                                linestyle="none")
-            fraction_ax.set_yscale("log")
-            top = max(np.max(line.get_ydata()) for line in fraction_ax.lines)
-            fraction_ax.set_ylim(.045, 1.25 * top)
-            for ax in (fraction_ax, angle_ax):
-                ax.set_title(rf"$\alpha_{{\rm CE}}={model[1]:g},\ f_j^{{\rm BNS}}={fj:g}$")
-    for j, ax in enumerate(axes[-1]):
-        ax.set_xlabel("Detected fraction" if j < 2 else "Opening angle (deg)")
-    fig.supylabel("Posterior density")
-    _legend(fig, [Line2D([], [], color=color, label=label)
-                  for color, label in zip(colors, ("BNS", "NSBH"))])
+            for e, eos in enumerate(EOS):
+                fit = posterior(roots, model, (geometry, eos, fj))
+                for k, color in enumerate(colors):
+                    eta = (1 - fit["eta"], fit["eta"])[k]
+                    theta = fit["theta"][:, PARAMETERS.index(ANGLES[k])]
+                    for ax, values, bounds in ((row[j], eta, (0., 1.)), (row[j+2], theta, ANGLE)):
+                        _line(ax, values, fit["weights"], bounds, color, ("-", "--")[e])
+                        if intervals:
+                            lo, mid, hi = _interval(values, fit["weights"])
+                            y = .06 + .055 * (2 * k + e)
+                            ax.plot([lo, mid, hi], [y]*3, transform=ax.get_xaxis_transform(),
+                                    color=color, ls=("-", "--")[e], marker="|", markevery=[1], lw=1.)
+            row[j].set_yscale("log")
+            row[j].set_ylim(.045, max(line.get_ydata().max() for line in row[j].lines)*1.3)
+    for j, fj in enumerate((.1, 1., .1, 1.)):
+        axes[0,j].set_title(rf"$f_j^{{\rm BNS}}={fj:g}$")
+        axes[-1,j].set_xlabel(r"$\eta^{\rm det}$" if j < 2 else r"$\theta$ [deg]")
+    fig.supylabel("Posterior density", fontsize=9)
+    handles = [Line2D([], [], color=c, label=name) for c, name in zip(colors, ("BNS", "NSBH"))]
+    handles += [Line2D([], [], color=".35", ls=ls, label=name) for ls,name in zip(("-", "--"), EOS)]
+    _legend(fig, handles, ncols=4)
     return fig
 
 
@@ -277,24 +308,27 @@ def qcbse_corner(roots, geometry, alpha_ce, fj):
 
     names = ("A", "log10_kappa", "theta_bns", "theta_nsbh")
     labels = [r"$A$", r"$\log_{10}\kappa_{\rm NSBH}$",
-              r"$\theta_{\rm BNS}$ (deg)", r"$\theta_{\rm NSBH}$ (deg)"]
+              r"$\theta_{\rm BNS}$ [deg]", r"$\theta_{\rm NSBH}$ [deg]"]
     ranges = [(1.5, 6.), (-2., 0.), (1., 25.), (1., 25.)]
     columns = [PARAMETERS.index(name) for name in names]
     colors = {"DD2": "#252525", "SFHo": "#e98229"}
-    fig = None
+    fig = plt.figure(figsize=(PAGE, PAGE))
     for eos in EOS:
         # The historical refinements cover DD2 alone. Compare EOS from the same pass.
         fit = posterior(roots[-1:], ("qcbse", alpha_ce), (geometry, eos, fj))
         theta, weights = fit["theta"], fit["weights"]
         fig = corner.corner(
             theta[:, columns], weights=weights, labels=labels, range=ranges, fig=fig,
-            color=colors[eos], bins=24, levels=(.68, .90), smooth=1., smooth1d=.7,
+            color=colors[eos], bins=24, levels=(.68, .90), smooth=1.35, smooth1d=.9,
+            label_kwargs={"fontsize": 11}, max_n_ticks=4,
             plot_datapoints=False, plot_density=False, no_fill_contours=True,
             contour_kwargs={"linestyles": ["-", "--"]},
         )
-    fig.suptitle(rf"QCBSE, $\alpha_{{\rm CE}}={alpha_ce:.1f}$, $f_j^{{\rm BNS}}={fj:g}$", y=.98)
+    for ax in fig.axes:
+        ax.tick_params(labelsize=9)
+    fig.suptitle(rf"QCBSE, $\alpha_{{\rm CE}}={alpha_ce:.1f}$, $f_j^{{\rm BNS}}={fj:g}$", y=.98, fontsize=11)
     fig.legend(handles=[Line2D([], [], color=colors[eos], label=eos) for eos in EOS],
-               loc="upper right", bbox_to_anchor=(.96, .96), frameon=True)
+               loc="upper right", bbox_to_anchor=(.96, .96), frameon=False, fontsize=10)
     return fig
 
 def count_comparison(joint, bns, observed):
@@ -306,3 +340,23 @@ def count_comparison(joint, bns, observed):
         counts[f"observed_in_68_{fit}"] = ((counts[f"triggers_lo_{fit}"] <= observed)
                                            & (observed <= counts[f"triggers_hi_{fit}"]))
     return counts
+
+
+def all_population_samples(joint, membership, results, geometry):
+    """Fill the compatible run with its complementary joint fits for Plot 2."""
+    missing = membership[~membership.compatible]
+    folder = results / "runs" / "remaining" / geometry / "joint"
+    if all(len(data) == len(membership) * len(FJ_BNS) for data in joint.values()):
+        return joint
+    if not all(scenario_file(folder, (m.population, m.alpha_ce), (geometry, eos, fj)).is_file()
+               for m in missing.itertuples() for eos in EOS for fj in FJ_BNS):
+        return None
+    result = {}
+    for eos, data in joint.items():
+        other = summarize(missing, [folder], geometry, eos)
+        table = pd.concat([data, other], ignore_index=True)
+        if len(table) != len(membership) * len(FJ_BNS) or table.duplicated(
+                ["population", "alpha_ce", "fj_bns"]).any():
+            return None
+        result[eos] = table
+    return result

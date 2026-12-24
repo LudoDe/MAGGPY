@@ -60,11 +60,15 @@ def save_fit(fit, root, population, alpha_ce, eos="DD2", *, separate=False):
     return path
 
 
-def _run_population(item, *, datafiles, output, geometry, min_ess, seed, **settings):
+def _run_population(
+    item, *, datafiles, output, geometry, min_ess, seed, joint_only=False, **settings
+):
     index, model = item
     data = GBM(datafiles)
     bns = MRD.from_file(curve_path(datafiles, *model, "BNS"))
     for j, eos in enumerate((None, *EOS)):
+        if joint_only and eos is None:
+            continue
         folder = output / ("joint" if eos else "bns")
         # BNS-only archives use DD2 as a filename placeholder.
         tag = eos or EOS[0]
@@ -100,15 +104,18 @@ def run_grid(
     *,
     workers=1,
     nlive=320,
-    stopping=0.15,
+    stopping=0.1,
     min_ess=100,
     seed=1200,
+    joint_only=False,
 ):
     """Resume a named run on the same population list and sampler settings."""
     if membership.empty or geometry not in ("midpoint", "fixed", "lognormal"):
         raise ValueError("Choose at least one population and a top-hat geometry")
     models = list(membership[["population", "alpha_ce"]].itertuples(index=False, name=None))
     settings = dict(geometry=geometry, nlive=nlive, stopping=stopping, min_ess=min_ess, seed=seed)
+    if joint_only:
+        settings["joint_only"] = True
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     config = output / "run.json"
@@ -147,3 +154,25 @@ def load_grid(results, label, geometry, membership):
             raise ValueError("The MRD manifest has changed since sampling")
         roots = {k: [folder / k] for k in ("bns", "joint")}
     return membership, roots, folder
+
+
+def remaining_grid(results, geometry, membership, datafiles, workers=1):
+    """Fit just the missing joint cases for the all-population ratio plot."""
+    base = results / "runs" / "compatible" / geometry
+    config = json.loads((base / "run.json").read_text())
+    models, _, _ = load_grid(results, "compatible", geometry, membership)
+    if not models.compatible.all() or len(models) != membership.compatible.sum():
+        raise ValueError("The compatible run does not match the current GW selection")
+    output = results / "runs" / "remaining" / geometry
+    run_grid(
+        membership[~membership.compatible],
+        datafiles,
+        output,
+        geometry,
+        workers=workers,
+        joint_only=True,
+        seed=config["seed"] + 12 * len(models),
+        nlive=config["nlive"],
+        stopping=config["stopping"],
+        min_ess=config["min_ess"],
+    )

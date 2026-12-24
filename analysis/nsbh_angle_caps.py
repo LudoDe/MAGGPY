@@ -4,9 +4,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
+from matplotlib.colors import AsinhNorm
 
 from nsbh_grid import ANGLE, EOS, FJ_BNS, PARAMETERS
-from nsbh_gwtc6_plots import _interval, _legend, posterior
+from nsbh_gwtc6_plots import PAGE, _interval, _legend, posterior
 
 
 FITS = {"bns": "BNS only", "joint": "BNS + NSBH"}
@@ -86,43 +87,53 @@ def thresholds(data, criterion="poisson"):
 
 
 def _cap_axis(ax, caps):
-    ax.set(xlim=(max(caps) + .25, min(caps) - .25), xlabel=r"$\theta_{\max}$ (deg)")
-    ax.set_xticks(np.arange(max(caps), min(caps) - .01, -2))
+    ax.set(xlim=(max(caps) + .25, min(caps) - .25), xlabel=r"$\theta_{\max}$ [deg]")
+    ax.set_xticks(np.linspace(max(caps), min(caps), 6))
 
 
-def example_figure(data, example, observed, min_ess, show_68=False):
-    """Expected count and effective number of samples for one population."""
-    pop, alpha = example
-    selected = data[(data.population == pop) & (data.alpha_ce == alpha)]
-    if selected.empty:
-        raise ValueError(f"No posterior for {example}")
-    fig, axes = plt.subplots(2, 2, figsize=(7.1, 4.25), sharex=True, sharey="row",
-                             height_ratios=(2.2, 1), layout="constrained")
-    for j, (fit, name) in enumerate(FITS.items()):
-        ax, support = axes[:, j]
-        ax.set_title(rf"{selected.model.iloc[0]}, $\alpha_{{\rm CE}}={alpha:g}$, {name}")
-        ax.axhline(observed, color="k", lw=1)
+def example_figure(scans, observed, min_ess=30):
+    """Compare BNS alone to the two EOS using the same count reference."""
+    fig, axes = plt.subplots(1, 2, figsize=(PAGE, 3.05), layout="constrained", sharex=True)
+    for ax, title, channels in zip(axes, FITS.values(), (["BNS"], EOS)):
+        ax.set_title(title)
+        ax.axhline(observed, color="k", lw=.9)
         for sign in (-1, 1):
-            ax.axhline(observed + sign * np.sqrt(observed), ls="--", color=".35", lw=1)
-        support.axhline(min_ess, ls=":", lw=1.2, color="k")
-        for fj, color in zip(FJ_BNS, JET_COLORS):
-            line = selected[(selected.fit == fit) & (selected.fj_bns == fj)]
-            valid = line[line.supported.cummin()]
-            ax.plot(valid.cap, valid.mu, color=color, lw=1.3)
-            if show_68:
-                ax.fill_between(valid.cap, valid.mu16, valid.mu84, color=color, alpha=.12)
-            support.plot(line.cap, line.ess, color=color, lw=1.15)
-        support.set_yscale("log")
-        _cap_axis(support, data.cap)
-    axes[0, 0].set_ylabel(r"Expected bursts $\mu$")
-    axes[1, 0].set_ylabel("Effective samples")
-    _legend(fig, [
-        *(Line2D([], [], color=c, label=rf"$f_j^{{\rm BNS}}={fj:g}$")
-          for fj, c in zip(FJ_BNS, JET_COLORS)),
-        Line2D([], [], color="k", label=rf"$N={observed}$"),
-        Line2D([], [], ls="--", color=".35", label=r"$N\pm\sqrt{N}$"),
-        Line2D([], [], ls=":", color="k", label=f"ESS = {min_ess:g}"),
-    ])
+            ax.axhline(observed + sign * np.sqrt(observed), ls=":", color=".4", lw=1.)
+        for channel, style in zip(channels, ("-", "--")):
+            data = scans[channel]
+            for fj, color in zip(FJ_BNS, JET_COLORS):
+                line = data[np.isclose(data.fj_bns, fj)].sort_values("cap")
+                ax.plot(line.cap, line.mu.where(line.ess >= min_ess), color=color, ls=style, lw=1.3)
+        _cap_axis(ax, data.cap)
+    axes[0].set_ylabel(r"Expected GBM count $\mu$")
+    handles = [Line2D([], [], color=c, label=rf"$f_j^{{\rm BNS}}={fj:g}$")
+               for fj, c in zip(FJ_BNS, JET_COLORS)]
+    handles += [Line2D([], [], color=".2", ls=style, label=eos)
+                for eos, style in zip(EOS, ("-", "--"))]
+    handles += [Line2D([], [], color="k", label=rf"$N={observed}$"),
+                Line2D([], [], ls=":", color=".4", label=r"$N\pm\sqrt{N}$")]
+    _legend(fig, handles, ncols=len(handles))
+    return fig
+
+
+def tension_figure(scans, min_ess=30):
+    """Display actual grid cells with a shared signed scale. Grey marks low ESS."""
+    fig, axes = plt.subplots(1, 3, figsize=(PAGE, 2.85), sharey=True, layout="constrained")
+    for ax, channel in zip(axes, ("BNS", *EOS)):
+        data = scans[channel]
+        table = data.assign(T=data["T"].where(data.ess >= min_ess)).pivot(
+            index="fj_bns", columns="cap", values="T")
+        image = ax.pcolormesh(table.columns, table.index, table.values, shading="nearest",
+                              cmap=plt.get_cmap("RdBu_r").with_extremes(bad=".75"),
+                              norm=AsinhNorm(linear_width=.4, vmin=-8, vmax=8), rasterized=True)
+        ax.set_title("BNS only" if channel == "BNS" else "BNS + NSBH, " + channel)
+        ax.set(xlim=(table.columns.max(), table.columns.min()), ylim=(.1, 1.))
+        ax.set_xticks(np.linspace(table.columns.min(), table.columns.max(), 6))
+        ax.set_yticks([.1, .3, .5, .7, 1.])
+    axes[0].set_ylabel(r"$f_j^{\rm BNS}$")
+    fig.supxlabel(r"$\theta_{\max}$ [deg]", fontsize=9)
+    fig.colorbar(image, ax=axes, label=r"$T$", extend="both", pad=.02, aspect=22,
+                 ticks=[-8, -3, -1, -.3, 0, .3, 1, 3, 8], format="%g")
     return fig
 
 
