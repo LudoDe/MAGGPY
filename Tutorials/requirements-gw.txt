@@ -1,0 +1,6 @@
+# Python 3.11 on Linux or WSL2. These releases support MAGGPY's NumPy 1.x.
+healpy==1.18.1
+lalsuite==7.26.1
+astro-gdt==2.1.0
+astro-gdt-fermi==2.1.1
+GWFish @ git+https://github.com/janosch314/GWFish.git@58c47594874be31a2b2f1b0f0752effd54b74d76
