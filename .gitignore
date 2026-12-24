@@ -50,3 +50,5 @@ test_output/
 coverage.xml
 
 personal/
+uv.lock
+learning

@@ -1,0 +1,21 @@
+{
+    "seed": 1202,
+    "nlive": 400,
+    "stopping": 0.1,
+    "checkpointing": false,
+    "plot": false,
+    "maximum_uninformed": 1200,
+    "training_config": {
+        "max_epochs": 40,
+        "patience": 8,
+        "batch_size": 400
+    },
+    "flow_config": {
+        "n_blocks": 3,
+        "n_neurons": 32,
+        "n_layers": 2
+    },
+    "eps": null,
+    "torch_dtype": "torch.float32",
+    "importance_sampler": false
+}

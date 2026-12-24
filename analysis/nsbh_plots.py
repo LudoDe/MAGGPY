@@ -116,7 +116,7 @@ def summarize(root, datafiles, models):
 
 
 def _line(ax, values, weights, limits, color, ls):
-    bins = np.linspace(*limits, 101)
+    bins = np.linspace(*limits, 51)
     histogram = np.histogram(values, bins=bins, weights=weights, density=True)[0]
     density = gaussian_filter1d(histogram, sigma=1.6, mode="reflect")
     ax.plot((bins[1:] + bins[:-1]) / 2, density, color=color, ls=ls, lw=1.55)

@@ -22,6 +22,7 @@ LABELS = {
     "rate_bns": r"$R_{\rm BNS}(0)$ (Gpc$^{-3}$ yr$^{-1}$)",
     "rate_nsbh": r"$R_{\rm NSBH}(0)$ (Gpc$^{-3}$ yr$^{-1}$)",
     "triggers": r"$\mu$ (expected detected bursts)",
+    "theta_bns_only": r"$\theta_{\rm BNS}$ (deg), BNS only",
 }
 RATE_FIELDS = ("ratio", "rate_bns", "rate_nsbh")
 
@@ -116,7 +117,7 @@ def _panel(ax, data, x, y, intervals, fade=.20):
         ax.set_ylim(-.026, 1.026)
 
 
-def _figure(data, columns, intervals, fade=.20, diagonal=False, observed=None):
+def _figure(data, columns, intervals, fade=.20, diagonal=False, observed=None, logscale=False):
     """One row per jet fraction and one column per pair of variables."""
     fig, axes = plt.subplots(3, len(columns), figsize=(7.1, 6.05), layout="constrained",
                              sharex="col", sharey=True, squeeze=False)
@@ -130,16 +131,21 @@ def _figure(data, columns, intervals, fade=.20, diagonal=False, observed=None):
                 ax.axhline(observed, color=".45", lw=.75, ls="--", zorder=0)
             ax.text(.97, .94, rf"$f_j^{{\rm BNS}}={fj:g}$", transform=ax.transAxes,
                     va="top", ha="right", bbox={"facecolor": "white", "edgecolor": "none", "pad": 1})
+            if logscale: ax.set_yscale("log")
         axes[-1, j].set_xlabel(xlabel)
         axes[0, j].set_title(title)
     fig.supylabel(LABELS[columns[0][2]])
     _legend(fig, _population_handles(data))
     return fig
 
-
 def eta_rates(joint, intervals=True, fade=.20):
-    return _figure(joint, [(joint, x, "eta", LABELS[x], "") for x in RATE_FIELDS],
-                   intervals, fade=fade)
+    return _figure_side(
+        joint, 
+        [(joint, "ratio", "eta", LABELS["ratio"], "")],
+        intervals, 
+        fade=fade,
+        logscale=True
+    )
 
 
 def eta_angles(joint, intervals=True, fade=.20):
@@ -148,8 +154,35 @@ def eta_angles(joint, intervals=True, fade=.20):
 
 def angle_pairs(joint, intervals=True):
     data = joint[joint.compatible]
-    return _figure(data, [(data, "theta_bns", "theta_nsbh", LABELS["theta_bns"], "")], intervals)
+    return _figure_side(data, [(data, "theta_bns", "theta_nsbh", LABELS["theta_bns"], "")], intervals, ref = 6.1)
 
+
+def _figure_side(data, columns, intervals, fade=.20, diagonal=False, observed=None, logscale=False, ref = None):
+    """One row per jet fraction and one column per pair of variables."""
+    fig, axes = plt.subplots(1, 3, figsize=(6*1.3, 3*1.2), layout="constrained",
+                             sharex="col", sharey=True, squeeze=False)
+    for j, (table, x, y, xlabel, title) in enumerate(columns):
+        for i, fj in enumerate(FJ_BNS):
+            ax = axes[0, i]
+            _panel(ax, table[table.fj_bns.eq(fj)], x, y, intervals, fade=fade)
+            if diagonal:
+                ax.plot([0, 26], [0, 26], color=".5", lw=.7, ls="--", zorder=0)
+            if observed is not None:
+                ax.axhline(observed, color=".45", lw=.75, ls="--", zorder=0)
+            ax.text(.3, .94, rf"$f_j^{{\rm BNS}}={fj:g}$", transform=ax.transAxes,
+                    va="top", ha="right")
+            if logscale: ax.set_yscale("log")
+            if ref : 
+                ax.axvline(ref, alpha = 0.4, linestyle=":", color="grey")
+                ax.axhline(ref, alpha = 0.4, linestyle=":", color="grey")
+
+        #axes[-1, j].set_xlabel(xlabel)
+        axes[0, j].set_title(title)
+
+    fig.supxlabel(LABELS[columns[0][1]])
+    fig.supylabel(LABELS[columns[0][2]])
+    _legend(fig, _population_handles(data))
+    return fig
 
 def angle_shift(joint, bns, intervals=True):
     keys = ["population", "alpha_ce", "fj_bns"]
@@ -157,7 +190,7 @@ def angle_shift(joint, bns, intervals=True):
     data = joint[joint.compatible].merge(
         bns[keys + fields].rename(columns={s: s.replace("theta_bns", "theta_bns_only") for s in fields}),
         on=keys, validate="one_to_one")
-    fig = _figure(data, [(data, "theta_bns_only", "theta_bns", LABELS["theta_bns"] + ", BNS only", "")],
+    fig = _figure_side(data, [(data, "theta_bns_only", "theta_bns", LABELS["theta_bns"] + ", BNS only", "")],
                   intervals, diagonal=True)
     fig.supylabel(LABELS["theta_bns"] + ", BNS + NSBH")
     return fig
@@ -211,7 +244,7 @@ def qcbse_focus(joint, roots, geometry, eos, intervals=True, compatible_only=Tru
             for ax in (fraction_ax, angle_ax):
                 ax.set_title(rf"$\alpha_{{\rm CE}}={model[1]:g},\ f_j^{{\rm BNS}}={fj:g}$")
     for j, ax in enumerate(axes[-1]):
-        ax.set_xlabel("Detected fraction" if j < 2 else "Opening angle (deg)")
+        ax.set_xlabel(r"$\eta_{\rm NSBH}^{\rm det}$" if j < 2 else r"$\theta_{\rm BNS}$ (deg)")
     fig.supylabel("Posterior density")
     _legend(fig, [Line2D([], [], color=color, label=label)
                   for color, label in zip(colors, ("BNS", "NSBH"))])

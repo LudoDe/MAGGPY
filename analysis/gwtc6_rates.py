@@ -164,7 +164,7 @@ def marginal_check(draws):
 class RateRegion:
     """Highest posterior density in linear rate coordinates on a log-spaced grid."""
 
-    def __init__(self, draws, credible_mass=.95, grid_size=250, bandwidth=None):
+    def __init__(self, draws, credible_mass=.9, grid_size=250, bandwidth=None):
         if not 0 < credible_mass < 1:
             raise ValueError('Credible mass must lie strictly between zero and one.')
         points = np.log(draws[RATES].to_numpy().T)
