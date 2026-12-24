@@ -221,7 +221,7 @@ def rate_plane(region, membership, fade=.20):
                levels=[region.level], colors=".2", linewidths=1.)
     _panel(ax, membership, "rate_nsbh", "rate_bns", False, fade=fade)
     ax.set(yscale="log", xlabel=LABELS["rate_nsbh"], ylabel=LABELS["rate_bns"])
-    handles = _population_handles(membership) + [Line2D([], [], color=".2", label=f"GWTC-6.0 {region.credible_mass:.0%}")]
+    handles = _population_handles(membership) + [Line2D([], [], color=".2", label=f"GWTC-6.0")]
     _legend(fig, handles)
     return fig
 

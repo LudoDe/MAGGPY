@@ -53,3 +53,5 @@ personal/
 
 # Local GWTC-6 posterior archives and regenerated figures
 /nsbh_gwtc6_results/
+
+uv.lock
