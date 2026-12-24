@@ -48,7 +48,7 @@ def fluxes(z, peak, luminosity, band=(50.0, 300.0)):
 
 
 @lru_cache(maxsize=4)
-def _kernel(z_min, z_max, exposure_years, *, refined=False, breaks=()):
+def _kernel(z_min, z_max, exposure_years, *, breaks=()):
     t, wt = quadrature(np.log1p([z_min, *breaks, z_max]), max(12, 48 // (len(breaks) + 1)))
     z = np.expm1(t.ravel())
     exposure = (
@@ -59,14 +59,12 @@ def _kernel(z_min, z_max, exposure_years, *, refined=False, breaks=()):
         * exposure_years
         * 0.6
     )
-    edges = np.r_[[-7.0, -1.0, 0.5], np.log10(PEAK_EDGES), [5.25, 6.6, 12.0]]
-    if refined:
-        # Resolve narrow lognormal peaks just outside the fitted energy range.
-        edges = np.r_[
-            [-7.0, -2.0, -1.0, 0.0, 0.6, 1.15],
-            np.log10(PEAK_EDGES),
-            [4.55, 5.1, 5.7, 6.6, 8.0, 12.0],
-        ]
+    # Resolve narrow lognormal peaks just outside the fitted energy range.
+    edges = np.r_[
+        [-7.0, -2.0, -1.0, 0.0, 0.6, 1.15],
+        np.log10(PEAK_EDGES),
+        [4.55, 5.1, 5.7, 6.6, 8.0, 12.0],
+    ]
     log_peak, peak_weight = quadrature(edges, 6)
     log_rest = log_peak.ravel() + np.log10(1 + z)[:, None]
     log_l = -np.log10(fluxes(z[:, None], 10.0 ** log_peak.ravel(), 1.0)[0])[:, :, None] + np.log10(

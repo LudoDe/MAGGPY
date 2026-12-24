@@ -8,26 +8,13 @@ from importlib.metadata import PackageNotFoundError, version
 
 import pytest
 
-# Modules that must import with only the core dependencies installed.
-#
-# The deterministic NSBH forward model and sampler use the "nsbh-analysis"
-# extra. The plotting modules use the "plot" extra.
 CORE_MODULES = [
-    "maggpy._paths",
     "maggpy.data_io",
-    "maggpy.nsbh.init",
-    "maggpy.nsbh.montecarlo",
-    "maggpy.redshift",
-    "maggpy.spectral_models",
-    "maggpy.structured_jet.init",
-    "maggpy.structured_jet.montecarlo",
-    "maggpy.structured_jet.posteriors",
-    "maggpy.structured_jet.predictions",
-    "maggpy.structured_jet.prior_factory",
-    "maggpy.top_hat.geometric_eff",
-    "maggpy.top_hat.init",
-    "maggpy.top_hat.montecarlo",
-    "maggpy.utils",
+    "maggpy.forward",
+    "maggpy.mrd",
+    "maggpy.population",
+    "maggpy.prediction",
+    "maggpy.sampling",
 ]
 
 

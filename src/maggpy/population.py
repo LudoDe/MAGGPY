@@ -7,7 +7,6 @@ import numpy as np
 
 from .forward import GBM, _kernel, _lognormal_beaming, fold
 from .mrd import MRD
-from .top_hat.geometric_eff import geometric_efficiency_fixed, geometric_efficiency_flat_midpoint
 
 Parameter = float | tuple[float, float]
 
@@ -46,12 +45,14 @@ class Jet:
             raise ValueError(f"Angle must lie in (0, {maximum}] degrees")
 
     def efficiency(self, fj, angle):
-        beam = {
-            "fixed": geometric_efficiency_fixed,
-            "midpoint": geometric_efficiency_flat_midpoint,
-            "lognormal": _lognormal_beaming,
-        }[self.geometry]
-        return fj * beam(np.atleast_1d(angle))
+        angle = np.atleast_1d(angle)
+        if self.geometry == "fixed":
+            return fj * (1 - np.cos(np.deg2rad(angle)))
+        if self.geometry == "lognormal":
+            return fj * _lognormal_beaming(angle)
+        lo = np.deg2rad(np.maximum(0.001, angle - 6))
+        hi = np.deg2rad(angle + 6)
+        return fj * (1 - (np.sin(hi) - np.sin(lo)) / (hi - lo))
 
 
 class Analysis:
@@ -100,7 +101,7 @@ class Analysis:
         # Keep each channel's support boundaries and knots of sparse tables.
         edges = np.unique(np.concatenate([m.z if len(m.z) <= 12 else m.z[[0, -1]] for m in curves]))
         z, exposure, *response = _kernel(
-            edges[0], edges[-1], self.data.years, refined=True, breaks=tuple(edges[1:-1])
+            edges[0], edges[-1], self.data.years, breaks=tuple(edges[1:-1])
         )
         weights = np.array([m(z) for m in curves]) * exposure
         if np.any(weights.sum(axis=1) == 0):

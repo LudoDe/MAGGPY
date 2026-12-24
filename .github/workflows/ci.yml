@@ -101,7 +101,8 @@ jobs:
           from importlib.resources import files
 
           import maggpy
-          from maggpy import redshift
+          from maggpy import Analysis, GBM, Jet, MRD
+          assert GBM().n_triggers > 0
 
           installed_version = version("maggpy")
           assert maggpy.__version__ == installed_version

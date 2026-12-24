@@ -8,9 +8,9 @@
 </p>
 
 [![PyPI version](https://img.shields.io/pypi/v/maggpy)](https://pypi.org/project/maggpy/)
-[![CI](https://github.com/LudoDe/MAGGPY/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LudoDe/MAGGPY/actions/workflows/ci.yml)
+[![CI](https://github.com/LudoDe/MAGGPY/actions/workflows/ci.yml/badge.svg?branch=population-sampler)](https://github.com/LudoDe/MAGGPY/actions/workflows/ci.yml)
 
-MAGGPY infers short gamma-ray burst populations from the Fermi/GBM catalogue and simulates detections. Start with the [population sampler notebook](Tutorials/population_sampler.ipynb).
+MAGGPY infers short gamma-ray burst populations from the Fermi/GBM catalogue and simulates detections. See the [NSBH analysis](#nsbh-analysis) for the 64-population grid or the [population sampler](Tutorials/population_sampler.ipynb) for a single model.
 
 ## Quick start
 
@@ -94,29 +94,34 @@ intrinsic = sky.raw(bands, years=1, beamed=False, seed=20)
 
 Each event is evaluated in every band without threshold or coverage cuts. The default retains only jets pointing at us. Set `beamed=False` for all successful jets with the fluxes they would have on axis. Both include the physical jet fraction. Use `L_iso_erg_s` and `epeak_rest_keV` for source-frame distributions.
 
-## Reproduce the NSBH figures
+## NSBH analysis
 
-Install `".[nsbh-analysis,notebooks]"` and open [NSBH_nessai_plots](analysis/NSBH_nessai_plots.ipynb). The notebook reads `gwtc6_rate_draws.csv` and `posteriors/` from `nsbh_gwtc6_results/`. These large inputs are separate from the checkout. Use the archived runs or generate them with [NSBH_nessai_runs](analysis/NSBH_nessai_runs.ipynb) using grid mode with appendix scenarios and BNS-only fits enabled. Set `CREDIBLE_MASS` to 0.90 for the angle-cap figures or 0.95 for the original main-branch selection. Each selection writes to a separate folder.
+Install with `python -m pip install -e ".[nsbh-analysis,notebooks]"` in the checkout. Use the same `GEOMETRY` and `RUN` in each notebook.
 
-To add a new fit to the plotting grid, use the same numerical MRDs, fixed fractions and common geometry as the corresponding grid case. For example, from the checkout root
+1. [Run NESSAI](analysis/NSBH_nessai_runs.ipynb) with `GEOMETRY = "midpoint"`, `"lognormal"` or `"fixed"`. Use `RUN = "pilot"` for a short QCBSE check, `"grid"` for all 64 MRDs or `"compatible"` for the GW-selected subset.
+2. [Plot the posteriors](analysis/NSBH_nessai_plots.ipynb) for DD2 and SFHo. The notebook saves figures and CSVs under `nsbh_gwtc6_results/runs/<RUN>/<GEOMETRY>/figures/`.
+3. [Scan μ versus cap](analysis/NSBH_mu_vs_cap.ipynb) from 25° to 15°. The scan truncates the saved weighted posterior on both fitted angles in joint cases. It reports the first crossing of the observed count band, subsequent returns and the first cut with insufficient samples. The ESS threshold defaults to 30. Treat a low-ESS cut as a reason to refit.
 
-```python
-from maggpy.nsbh.nessai_analysis import save_fit
+Each population gives three BNS-only cases and six joint cases. The full grid produces **576 posteriors per geometry**. BNS jet fractions are 0.1, 0.5 and 1. NSBH uses the EOS-specific uniform-spin MRD and a jet fraction of 1. Each fitted angle has a uniform 1–25° prior. Each group of three fractions shares a NESSAI run via `fit_grid`. A case below the ESS threshold gets an independent fit. Rerunning skips completed files. Keep the same input data when resuming.
 
-prefix = "datafiles/MRD_outputs/qcbse_A3_0_"
-bns = MRD.from_file(prefix + "BNS.csv")
-nsbh = MRD.from_file(prefix + "NSBH_DD2_uniform_chi_0_1.csv")
-fit = Analysis(Jet(bns, fj=0.5), Jet(nsbh)).fit()
-save_fit(fit, "nsbh_gwtc6_results/posteriors/joint_new", "qcbse", 3, eos="DD2")
+For historical fits set `RUN = "archive"` in steps 2 and 3. This reads `nsbh_gwtc6_results/posteriors/{bns,joint}_{320,base}/`, preferring refinements. Fresh runs never fall back to the archive. The current forward model integrates a finer energy grid in the tails and samples each EOS separately.
+
+### GWTC-6.0 rates
+
+The plots and compatible-only run need `nsbh_gwtc6_results/gwtc6_rate_draws.csv`. Use the saved file or reconstruct it from the [LVK release](https://zenodo.org/records/25102420) in an isolated environment from the repository root.
+
+```bash
+uv run --no-project --python 3.12 --with 'numpy>=2' --with pandas --with scipy \
+  --with popsummary --with gwpopulation==1.4.0 --with gwtc6-population-models==1.0.0 \
+  python analysis/gwtc6_rates.py nsbh_gwtc6_results/lvk_release \
+  nsbh_gwtc6_results/gwtc6_rate_draws.csv --download
 ```
 
-Set `RUN_LABEL = "new"` in the plot notebook. Missing cases fall back to the baseline grid. The historical figures assume flat 1–25° angle priors.
+The 90% highest-density region mixes Default CBC-6 and PixelPop equally. The KDE uses log rates with 1.25 times Scott’s bandwidth. The threshold is computed in linear rates, with the same density used for plotting and membership. Use `selection(DATA, RESULTS, smoothing=1)` for the original bandwidth. The comparison uses the first BNS and **uncut** NSBH rates at redshift 0.01. Parameter error bars remain central 68% intervals.
 
-## Other workflows
+### Earlier analyses
 
-The original [catalogue preparation](Tutorials/tutorial0_data_preparation.ipynb), [top-hat MCMC](Tutorials/tutorial1_tophat.ipynb), [structured jet](Tutorials/tutorial2_structured_jet.ipynb) and [GWFish](Tutorials/tutorial3_gwfish_joint_detections.ipynb) notebooks remain available. Install the relevant extras with `python -m pip install -e ".[plot,gw,fermi,notebooks]"`. The original NSBH grid scripts in `analysis/` use the `nsbh-analysis` extra.
-
-For development install `".[inference,dev]"` and run `python -m pytest`.
+The structured-jet and MCMC implementations are deprecated on this branch. For the original tutorials and their dependencies, use [the previous checkout](https://github.com/LudoDe/MAGGPY/tree/715b9f696d25ec74d8aceab1233e29f4fbd064a5). For development install `".[nsbh-analysis,dev]"` and run `python -m pytest`.
 
 ## 🍉 Citation
 

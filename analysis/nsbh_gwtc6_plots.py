@@ -1,17 +1,25 @@
 """Posterior summaries and figures for the GWTC-6.0 population selection."""
 
 from pathlib import Path
+from shutil import which
+from subprocess import DEVNULL, run
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
+from scipy.ndimage import gaussian_filter1d
 from scipy.special import xlogy
 
-from maggpy.nsbh.forward import BOUNDS, FJ_BNS, PARAMETERS
-from maggpy.nsbh.nessai_analysis import scenario_file
-from nsbh_plots import ALPHA_COLORS, MODEL_MARKERS, QCBSE, _legend, _line, _population_handles
+from nsbh_grid import ANGLE, EOS, FJ_BNS, PARAMETERS, scenario_file
 
+QCBSE = (("qcbse", 3.), ("qcbse", 5.))
+ALPHA_COLORS = {0.5: "#1d438c", 1.: "#8052ae", 3.: "#c45877", 5.: "#dd8736"}
+MODEL_MARKERS = dict(zip(
+    ("F", "F19", "F5M", "K150", "K265", "LC", "LK", "LX", "NT", "NTC",
+     "OPT", "QCBB", "QCBSE", "QHE", "RBSE", "SND"),
+    ("o", "v", "^", "<", ">", "s", "p", "P", "*", "h", "H", "D", "d", "X", "8", "x"),
+))
 
 ANGLES = ("theta_bns", "theta_nsbh")
 LABELS = {
@@ -26,6 +34,43 @@ LABELS = {
 RATE_FIELDS = ("ratio", "rate_bns", "rate_nsbh")
 
 
+def configure_style(repo):
+    plt.style.use(Path(repo) / "configurations" / "style.mplstyle")
+    tex_fonts = which("latex") and which("kpsewhich") and all(
+        run(["kpsewhich", name], stdout=DEVNULL, check=False).returncode == 0
+        for name in ("type1cm.sty", "type1ec.sty")
+    )
+    plt.rcParams.update({
+        "font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9,
+        "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 7.5,
+        "figure.titlesize": 9, "text.usetex": bool(tex_fonts),
+        "font.serif": ["Computer Modern Roman", "CMU Serif", "DejaVu Serif"],
+    })
+
+
+def _legend(fig, handles):
+    fig.legend(handles=handles, loc="outside upper center", ncols=(len(handles) + 1) // 2,
+               frameon=True, handlelength=1.15, columnspacing=.7,
+               handletextpad=.3, borderpad=.35, labelspacing=.28)
+
+
+def _population_handles(data):
+    return [
+        *(Line2D([], [], color=color, marker="o", linestyle="none", label=rf"$\alpha={a:g}$")
+          for a, color in ALPHA_COLORS.items() if a in data.alpha_ce.unique()),
+        *(Line2D([], [], color=".2", marker=MODEL_MARKERS[model], linestyle="none", label=model)
+          for model in sorted(data.model.unique())),
+    ]
+
+
+def _line(ax, values, weights, limits, color, ls):
+    bins = np.linspace(*limits, 101)
+    histogram = np.histogram(values, bins=bins, weights=weights, density=True)[0]
+    density = gaussian_filter1d(histogram, sigma=1.6, mode="reflect")
+    ax.plot((bins[1:] + bins[:-1]) / 2, density, color=color, ls=ls, lw=1.55)
+    ax.set_xlim(*limits)
+
+
 def posterior(roots, model, scenario):
     """Use the first available posterior, with refinements listed first."""
     paths = [scenario_file(root, model, scenario) for root in roots]
@@ -38,21 +83,21 @@ def posterior(roots, model, scenario):
     return {**arrays, "fit_source": path.parent.parent.name}
 
 
-def _interval(values, weights):
-    order = np.argsort(values)
+def _interval(values, weights, sorted_values=False):
+    order = slice(None) if sorted_values else np.argsort(values)
     w = weights[order]
     cdf = (np.cumsum(w) - .5 * w) / w.sum()
     return np.interp((.16, .5, .84), cdf, values[order])
 
 
-def summarize(membership, roots, geometry, eos, bns_only=False, selected_only=False):
+def summarize(membership, roots, geometry, eos=None):
     """Central weighted 68% intervals and binned KL for the sampled angles."""
     rows = []
-    data = membership[membership.compatible] if selected_only else membership
-    for model in data.to_dict("records"):
+    bns_only = eos is None
+    for model in membership.to_dict("records"):
         key = (model["population"], model["alpha_ce"])
         for fj in FJ_BNS:
-            fit = posterior(roots, key, (geometry, eos, fj))
+            fit = posterior(roots, key, (geometry, eos or EOS[0], fj))
             weights = fit["weights"] / fit["weights"].sum()
             row = {**model, "fj_bns": fj, "ess": 1 / np.sum(weights**2), "fit_source": fit["fit_source"]}
             series = {"triggers": fit["triggers"]}
@@ -62,7 +107,7 @@ def summarize(membership, roots, geometry, eos, bns_only=False, selected_only=Fa
                 col = PARAMETERS.index(name)
                 series[name] = fit["theta"][:, col]
                 # Equal-width bins under a flat angle prior. Use the same grid for both channels.
-                bins = np.linspace(*BOUNDS[col], 13)
+                bins = np.linspace(*ANGLE, 13)
                 mass = np.histogram(series[name], bins, weights=weights)[0]
                 row[f"{name}_kl_bits"] = np.sum(xlogy(mass, mass * (len(bins) - 1))) / np.log(2)
             for name, values in series.items():
@@ -80,7 +125,7 @@ def angle_widths(joint, bns):
             width = compatible[f"{name}_hi"] - compatible[f"{name}_lo"]
             pairs = compatible.assign(width=width).pivot(
                 index=["population", "alpha_ce"], columns="fj_bns", values="width")
-            prior_width = .68 * np.ptp(BOUNDS[PARAMETERS.index(name)])
+            prior_width = .68 * np.ptp(ANGLE)
             for fj in FJ_BNS:
                 part = compatible.fj_bns.eq(fj)
                 rows.append({"fit": fit, "angle": name, "fj_bns": fj, "populations": part.sum(),
@@ -225,3 +270,39 @@ def save_figure(fig, destination):
         fig.savefig(path)
         plt.show()
         plt.close(fig)
+
+
+def qcbse_corner(roots, geometry, alpha_ce, fj):
+    import corner
+
+    names = ("A", "log10_kappa", "theta_bns", "theta_nsbh")
+    labels = [r"$A$", r"$\log_{10}\kappa_{\rm NSBH}$",
+              r"$\theta_{\rm BNS}$ (deg)", r"$\theta_{\rm NSBH}$ (deg)"]
+    ranges = [(1.5, 6.), (-2., 0.), (1., 25.), (1., 25.)]
+    columns = [PARAMETERS.index(name) for name in names]
+    colors = {"DD2": "#252525", "SFHo": "#e98229"}
+    fig = None
+    for eos in EOS:
+        # The historical refinements cover DD2 alone. Compare EOS from the same pass.
+        fit = posterior(roots[-1:], ("qcbse", alpha_ce), (geometry, eos, fj))
+        theta, weights = fit["theta"], fit["weights"]
+        fig = corner.corner(
+            theta[:, columns], weights=weights, labels=labels, range=ranges, fig=fig,
+            color=colors[eos], bins=24, levels=(.68, .90), smooth=1., smooth1d=.7,
+            plot_datapoints=False, plot_density=False, no_fill_contours=True,
+            contour_kwargs={"linestyles": ["-", "--"]},
+        )
+    fig.suptitle(rf"QCBSE, $\alpha_{{\rm CE}}={alpha_ce:.1f}$, $f_j^{{\rm BNS}}={fj:g}$", y=.98)
+    fig.legend(handles=[Line2D([], [], color=colors[eos], label=eos) for eos in EOS],
+               loc="upper right", bbox_to_anchor=(.96, .96), frameon=True)
+    return fig
+
+def count_comparison(joint, bns, observed):
+    keys = ["population", "model", "alpha_ce", "fj_bns", "ratio"]
+    fields = keys + ["triggers_lo", "triggers", "triggers_hi"]
+    counts = bns[fields].merge(joint[joint.compatible][fields], on=keys,
+                               suffixes=("_bns", "_joint"), validate="one_to_one")
+    for fit in ("bns", "joint"):
+        counts[f"observed_in_68_{fit}"] = ((counts[f"triggers_lo_{fit}"] <= observed)
+                                           & (observed <= counts[f"triggers_hi_{fit}"]))
+    return counts

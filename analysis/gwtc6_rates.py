@@ -7,7 +7,6 @@ from urllib.request import urlretrieve
 import numpy as np
 import pandas as pd
 from scipy.integrate import trapezoid
-from scipy.special import logsumexp
 from scipy.stats import gaussian_kde
 
 RECORD = 'https://zenodo.org/records/25102420'
@@ -164,22 +163,23 @@ def marginal_check(draws):
 class RateRegion:
     """Highest posterior density in linear rate coordinates on a log-spaced grid."""
 
-    def __init__(self, draws, credible_mass=.95, grid_size=250, bandwidth=None):
+    def __init__(self, draws, credible_mass=.90, grid_size=250, smoothing=1.25):
         if not 0 < credible_mass < 1:
             raise ValueError('Credible mass must lie strictly between zero and one.')
+        if not np.isfinite(smoothing) or smoothing <= 0:
+            raise ValueError('Smoothing must be a positive multiple of Scott’s bandwidth.')
         self.credible_mass = credible_mass
         points = np.log(draws[RATES].to_numpy().T)
-        self.kde = gaussian_kde(points, weights=draws.weight.to_numpy(), bw_method=bandwidth)
+        self.kde = gaussian_kde(points, weights=draws.weight.to_numpy(), bw_method=lambda k: smoothing * k.scotts_factor())
         pad = 5 * np.sqrt(np.diag(self.kde.covariance))
         edges = np.linspace(points.min(axis=1) - pad, points.max(axis=1) + pad, grid_size + 1)
         axes = np.exp(.5 * (edges[1:] + edges[:-1]))
         self.rate_bns, self.rate_nsbh = axes.T
         bns, nsbh = np.meshgrid(self.rate_bns, self.rate_nsbh, indexing='ij')
-        log_kernel = self.kde.logpdf(np.log([bns.ravel(), nsbh.ravel()]))
-        self.density = np.exp(log_kernel.reshape(bns.shape)) / (bns * nsbh)
-        log_mass = log_kernel + np.log(np.prod(edges[1] - edges[0]))
-        self.grid_mass = float(np.exp(logsumexp(log_mass)))
-        mass = np.exp(log_mass - logsumexp(log_mass))
+        kernel = self.kde(np.log([bns.ravel(), nsbh.ravel()]))
+        self.density = kernel.reshape(bns.shape) / (bns * nsbh)
+        self.grid_mass = kernel.sum() * np.prod(edges[1] - edges[0])
+        mass = kernel / kernel.sum()
         order = np.argsort(self.density.ravel())[::-1]
         index = np.searchsorted(np.cumsum(mass[order]), credible_mass)
         self.level = self.density.ravel()[order[index]]
@@ -192,18 +192,28 @@ class RateRegion:
 
 def population_rates(datafiles, region=None):
     """Use intrinsic NSBH rates before EOS-dependent jet/disruption cuts."""
-    from maggpy.nsbh.forward import local_rates, population_grid
+    from nsbh_grid import curve_path
 
     path = Path(datafiles) / 'MRD_outputs' / 'MRD_manifest.csv'
     manifest = pd.read_csv(path)
-    labels = manifest[manifest.compact_object.eq('BNS')].set_index('population').model.to_dict()
     rows = []
-    for population, alpha_ce in population_grid(datafiles):
-        bns, nsbh = local_rates(datafiles, population, alpha_ce)
-        rows.append((population, labels[population], alpha_ce, bns, nsbh, bns / nsbh))
+    for row in manifest[manifest.compact_object.eq("BNS")].itertuples():
+        def local_rate(channel):
+            path = curve_path(datafiles, row.population, row.alpha_value, channel)
+            return np.loadtxt(path, delimiter=",", skiprows=1, max_rows=1)[1]
+
+        bns, nsbh = local_rate("BNS"), local_rate("NSBH_uncut")
+        rows.append((row.population, row.model, row.alpha_value, bns, nsbh, bns / nsbh))
     data = pd.DataFrame(rows, columns=['population', 'model', 'alpha_ce', *RATES, 'ratio'])
     data['compatible'] = region.contains(data[RATES]) if region is not None else pd.NA
     return data
+
+
+def selection(datafiles, results, smoothing=1.25):
+    draws = pd.read_csv(results / "gwtc6_rate_draws.csv")
+    region = RateRegion(weighted_draws(draws, {"Default CBC-6": .5, "PixelPop": .5}),
+                        smoothing=smoothing)
+    return region, population_rates(datafiles, region)
 
 
 if __name__ == '__main__':

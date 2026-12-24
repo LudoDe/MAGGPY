@@ -66,7 +66,7 @@ def test_poisson_cells_with_missing_peaks():
 
 
 def test_peak_quadrature():
-    _, _, rest, weights, *_ = _kernel(0, 15, 1, refined=True)
+    _, _, rest, weights, *_ = _kernel(0, 15, 1)
     for mean in (2.0, 3.0, 4.2):
         mass = np.exp(-0.5 * ((rest - mean) / 0.15) ** 2) @ weights / (np.sqrt(2 * np.pi) * 0.15)
         np.testing.assert_allclose(mass, 1, atol=1.1e-5)
@@ -138,7 +138,7 @@ def test_grid_and_reweight(monkeypatch, tmp_path):
     assert abs(rep["total"].mean() - first.weights @ first.mu) < 10
     assert first.log_poisson.shape == first.weights.shape
 
-    from maggpy.nsbh.nessai_analysis import save_fit
+    from nsbh_grid import save_fit
 
     path = save_fit(first, tmp_path, "example", 1)
     with np.load(path) as saved:
@@ -216,3 +216,27 @@ def test_raw_bands_and_beaming():
     pd.testing.assert_frame_equal(
         intrinsic, other.raw(bands, beamed=False, epeak=False, flux="ph/cm2/s", seed=10)
     )
+
+
+@pytest.mark.parametrize("angle", [2.0, 12.0, 25.0])
+@pytest.mark.parametrize("geometry", ["midpoint", "fixed", "lognormal"])
+def test_beaming(geometry, angle):
+    from scipy.integrate import quad
+
+    jet = Jet(MRD([0, 1], [1, 1]), geometry=geometry)
+
+    def beam(x):
+        return 1 - np.cos(np.deg2rad(x))
+
+    if geometry == "fixed":
+        average = beam(angle)
+    elif geometry == "midpoint":
+        a, b = max(0.001, angle - 6), angle + 6
+        average = quad(beam, a, b)[0] / (b - a)
+    else:
+
+        def pdf(x):
+            return np.exp(-0.5 * (np.log10(x / angle) / 0.5) ** 2) / x
+
+        average = quad(lambda x: beam(x) * pdf(x), 1, 45)[0] / quad(pdf, 1, 45)[0]
+    assert jet.efficiency(0.5, angle)[0] == pytest.approx(0.5 * average)
